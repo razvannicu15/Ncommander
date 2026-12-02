@@ -12,13 +12,13 @@ import 'widgets.dart';
 String _what(List<Entry> items) => items.length == 1 ? '„${items.first.name}”' : itemsText(items.length);
 
 /// Total Commander F5/F6: editable target, prefilled with the other panel.
-/// Copy / Move dialog: destination, and what to do with files that already
-/// exist there (null = ask each time). Remembers the last choice.
-Future<(String, ConflictAction?)?> askTarget(BuildContext context, {required bool move, required List<Entry> items, required String target}) {
+/// Copy / Move dialog: destination, and whether files that already exist
+/// are compared (identical skipped, different replaced) instead of asking.
+Future<(String, bool)?> askTarget(BuildContext context, {required bool move, required List<Entry> items, required String target}) {
   final ctl = TextEditingController(text: target);
   var editing = false;
-  var policy = _lastPolicy;
-  return showDialog<(String, ConflictAction?)>(
+  var same = skipIdentical;
+  return showDialog<(String, bool)>(
     context: context,
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       final cs = Theme.of(ctx).colorScheme;
@@ -60,26 +60,23 @@ Future<(String, ConflictAction?)?> askTarget(BuildContext context, {required boo
               style: const TextStyle(fontSize: 14),
               decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.folder_outlined, size: 20)),
             ),
-          const SizedBox(height: 14),
-          Text(tr('Dacă un fișier există deja', 'If a file already exists'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<ConflictAction?>(
-            initialValue: policy,
-            isExpanded: true,
-            decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
-            items: [
-              for (final (v, label) in conflictPolicies())
-                DropdownMenuItem(value: v, child: Text(label, overflow: TextOverflow.ellipsis)),
-            ],
-            onChanged: (v) => set(() => policy = v),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            value: same,
+            onChanged: (v) => set(() => same = v ?? true),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(tr('Sari peste fișierele identice', 'Skip identical files')),
+            subtitle: Text(tr('Cele diferite se înlocuiesc', 'Different ones are replaced')),
           ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Anulează', 'Cancel'))),
           FilledButton(
             onPressed: () {
-              _lastPolicy = policy;
-              Navigator.pop(ctx, (editing ? ctl.text.trim() : target, policy));
+              skipIdentical = same;
+              Navigator.pop(ctx, (editing ? ctl.text.trim() : target, same));
             },
             child: Text(move ? tr('Mută', 'Move') : tr('Copiază', 'Copy')),
           ),
@@ -89,17 +86,8 @@ Future<(String, ConflictAction?)?> askTarget(BuildContext context, {required boo
   );
 }
 
-ConflictAction? _lastPolicy;
-
-/// Choices for existing files, as in the copy dialog (null = ask).
-List<(ConflictAction?, String)> conflictPolicies() => [
-      (null, tr('Întreabă pentru fiecare', 'Ask for each')),
-      (ConflictAction.skipSame, tr('Omite identice, înlocuiește restul', 'Skip identical, replace the rest')),
-      (ConflictAction.newer, tr('Înlocuiește doar cu mai noi', 'Replace only with newer')),
-      (ConflictAction.skip, tr('Omite toate existente', 'Skip all existing')),
-      (ConflictAction.overwrite, tr('Înlocuiește toate', 'Replace all')),
-      (ConflictAction.rename, tr('Păstrează ambele (redenumește)', 'Keep both (rename)')),
-    ];
+/// Last choice of the copy dialog's "skip identical files" (also used when unzipping).
+bool skipIdentical = true;
 
 /// "Memorie internă/DCIM", "Drive personal/Docs": volume or connection name instead of the raw root.
 String friendlyPath(String path) {
@@ -270,6 +258,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
   String dt(DateTime? d) => d == null ? '—' : fmtListDate(d);
   final newer = info.srcTime != null && info.dstTime != null && info.srcTime!.isAfter(info.dstTime!);
 
+  var all = false;
   final r = await showDialog<ConflictAnswer>(
     context: context,
     barrierDismissible: false,
@@ -285,7 +274,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
                   fontFeatures: const [FontFeature.tabularFigures()],
                 )),
           );
-      void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act));
+      void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act, forAll: all));
       return AlertDialog(
         icon: const Icon(Icons.difference_outlined),
         title: Text(tr('Există deja', 'Already exists')),
@@ -301,18 +290,14 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
               TableRow(children: [cell(tr('Modificat', 'Modified'), head: true), cell(dt(info.srcTime), hi: newer), cell(dt(info.dstTime), hi: !newer && info.srcTime != null)]),
             ],
           ),
-          const SizedBox(height: 14),
-          Text(tr('Pentru toate fișierele care există deja:', 'For every file that already exists:'),
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final (v, label) in conflictPolicies().skip(1))
-              ActionChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(label, style: const TextStyle(fontSize: 12.5)),
-                onPressed: () => Navigator.pop(ctx, ConflictAnswer(v!, forAll: true)),
-              ),
-          ]),
+          CheckboxListTile(
+            value: all,
+            onChanged: (v) => set(() => all = v ?? false),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(tr('La fel pentru toate', 'Same for all')),
+          ),
         ]),
         actionsAlignment: MainAxisAlignment.spaceBetween,
         actionsOverflowButtonSpacing: 4,

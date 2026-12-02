@@ -227,18 +227,21 @@ void main() {
     expect(await run(const SearchQuery(mask: '*.txt', recursive: false)), isEmpty);
   });
 
-  group('conflict policies', () {
+  group('identical files', () {
     final t0 = DateTime(2026, 1, 1, 10, 0, 0);
-    ConflictInfo info(int s1, DateTime t1, int s2, DateTime t2) => ConflictInfo('a', srcSize: s1, srcTime: t1, dstSize: s2, dstTime: t2);
-    test('skip identical', () {
-      expect(decideConflict(ConflictAction.skipSame, info(5, t0, 5, t0.add(const Duration(seconds: 1)))), ConflictAction.skip);
-      expect(decideConflict(ConflictAction.skipSame, info(5, t0, 6, t0)), ConflictAction.overwrite);
-      expect(decideConflict(ConflictAction.skipSame, info(5, t0.add(const Duration(hours: 1)), 5, t0)), ConflictAction.overwrite);
+    test('local: same bytes skipped, different bytes replaced', () async {
+      final d = Directory.systemTemp.createTempSync('nc');
+      File('${d.path}/a').writeAsStringSync('hello');
+      File('${d.path}/b').writeAsStringSync('hello');
+      File('${d.path}/c').writeAsStringSync('hellO');
+      expect(await isIdentical(ConflictInfo.local('${d.path}/a', '${d.path}/b')), isTrue);
+      expect(await isIdentical(ConflictInfo.local('${d.path}/a', '${d.path}/c')), isFalse);
+      d.deleteSync(recursive: true);
     });
-    test('only newer', () {
-      expect(decideConflict(ConflictAction.newer, info(5, t0.add(const Duration(minutes: 5)), 5, t0)), ConflictAction.overwrite);
-      expect(decideConflict(ConflictAction.newer, info(5, t0, 9, t0)), ConflictAction.skip);
-      expect(decideConflict(ConflictAction.newer, info(5, t0, 5, t0.add(const Duration(days: 1)))), ConflictAction.skip);
+    test('remote: size + date', () async {
+      expect(await isIdentical(ConflictInfo('a', srcSize: 5, srcTime: t0, dstSize: 5, dstTime: t0)), isTrue);
+      expect(await isIdentical(ConflictInfo('a', srcSize: 5, srcTime: t0, dstSize: 6, dstTime: t0)), isFalse);
+      expect(await isIdentical(ConflictInfo('a', srcSize: 5, srcTime: t0.add(const Duration(hours: 1)), dstSize: 5, dstTime: t0)), isFalse);
     });
   });
 }

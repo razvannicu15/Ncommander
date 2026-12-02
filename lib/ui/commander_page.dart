@@ -313,9 +313,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (items.isEmpty) return;
     final r = await askTarget(context, move: move, items: items, target: other.path);
     if (r == null || r.$1.isEmpty) return;
-    final (t, policy) = r;
+    final (t, same) = r;
     runner.add(Job(move ? JobKind.move : JobKind.copy, items.map((e) => e.path).toList(), target: t, items: items)
-      ..policy = policy == null ? null : ConflictAnswer(policy, forAll: true));
+      ..policy = same ? const ConflictAnswer(ConflictAction.skipSame, forAll: true) : null);
     cur.clearSelection();
   }
 

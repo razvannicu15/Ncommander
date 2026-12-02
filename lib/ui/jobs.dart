@@ -36,6 +36,8 @@ class JobRunner extends ChangeNotifier {
     Native.busy('${jobVerb(j.kind)} · ${j.sources.length == 1 ? nameOf(j.sources.first) : itemsText(j.sources.length)}');
     notifyListeners();
     _sub = j.changes.listen((_) => notifyListeners());
+    // Unzipping follows the copy dialog's "skip identical files" choice.
+    if (j.kind == JobKind.extract && j.policy == null && skipIdentical) j.policy = const ConflictAnswer(ConflictAction.skipSame, forAll: true);
     final ops = FileOps((info) => askConflict(context(), info));
     await ops.run(j);
     await _sub?.cancel();

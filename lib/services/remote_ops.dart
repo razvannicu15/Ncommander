@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../models/entry.dart';
 import 'fs.dart';
 import 'vfs.dart';
+import 'vfs_zip.dart';
 
 /// Copy / move / delete when at least one side is FTP or a cloud drive.
 class RemoteOps {
@@ -208,7 +209,9 @@ class RemoteOps {
       final action = sameDir
           ? ConflictAction.rename
           : await ask(ConflictInfo(name,
-              srcSize: src.size, srcTime: src.modified, dstSize: existing?.isDir == true ? null : existing?.size, dstTime: existing?.modified, dstIsDir: existing?.isDir ?? false));
+              srcSize: src.size, srcTime: src.modified, dstSize: existing?.isDir == true ? null : existing?.size, dstTime: existing?.modified, dstIsDir: existing?.isDir ?? false,
+              // From inside a zip to this device: unpacking one file is cheap, compare contents.
+              same: srcV is ZipVfs && dstV == null ? () => _sameAsZipped(srcV, src, join(dstDir, name)) : null));
       switch (action) {
         case ConflictAction.cancel:
           throw JobCancelled();
@@ -224,7 +227,6 @@ class RemoteOps {
             final names = (await dstV.list(dstDir)).map((e) => e.name).toSet();
             name = uniqueName(name, names.contains);
           }
-        case ConflictAction.newer:
         case ConflictAction.skipSame:
           break; // already turned into overwrite / skip by the asker
         case ConflictAction.overwrite:
@@ -352,4 +354,16 @@ bool transientError(Object e) {
   final t = e.toString().toLowerCase();
   return t.contains('connection') || t.contains('socket') || t.contains('timed out') || t.contains('broken pipe') ||
       t.contains('network') || t.contains('închis conexiunea') || t.contains('closed the connection') || t.contains('421') || t.contains('425') || t.contains('426');
+}
+
+Future<bool> _sameAsZipped(Vfs zip, Entry src, String local) async {
+  final tmp = await _tempFile(src.name);
+  try {
+    await zip.download(src, tmp, (_) {}, () => false);
+    return await sameContent(tmp, local);
+  } finally {
+    try {
+      File(tmp).deleteSync();
+    } catch (_) {}
+  }
 }

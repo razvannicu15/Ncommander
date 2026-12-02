@@ -143,9 +143,8 @@ void _measure(String path, TreeStats s) {
 
 enum JobKind { copy, move, delete, zip, extract }
 
-/// newer / skipSame are policies for every conflict of the job: overwrite only
-/// with a newer file, or skip files that are already the same.
-enum ConflictAction { overwrite, skip, rename, cancel, newer, skipSame }
+/// skipSame: identical files are skipped, different ones replaced, no questions.
+enum ConflictAction { overwrite, skip, rename, cancel, skipSame }
 
 /// Same moment, allowing for FAT/zip 2-second steps and FTP listings
 /// that only give minutes.
@@ -157,27 +156,62 @@ bool sameTime(DateTime? a, DateTime? b) {
   return coarse && d < 60 && a.minute == b.minute;
 }
 
-/// Turns a policy into what to do with this particular file.
-ConflictAction decideConflict(ConflictAction a, ConflictInfo i) {
-  switch (a) {
-    case ConflictAction.newer:
-      if (i.dstIsDir || i.srcTime == null || i.dstTime == null) return ConflictAction.skip;
-      return i.srcTime!.difference(i.dstTime!).inSeconds > 2 ? ConflictAction.overwrite : ConflictAction.skip;
-    case ConflictAction.skipSame:
-      if (i.dstIsDir) return ConflictAction.skip;
-      // Same size and the copy there isn't older: an earlier upload gets the
-      // server's time, so "not older" counts as the same file too.
-      final notOlder = sameTime(i.srcTime, i.dstTime) || (i.srcTime != null && i.dstTime != null && !i.dstTime!.isBefore(i.srcTime!));
-      return i.srcSize != null && i.srcSize == i.dstSize && notOlder ? ConflictAction.skip : ConflictAction.overwrite;
-    default:
-      return a;
+/// Is the existing file the same as the one being copied? Content when it can
+/// be read cheaply (local disk, zip), otherwise size + date.
+Future<bool> isIdentical(ConflictInfo i) async {
+  if (i.dstIsDir || i.srcSize == null || i.srcSize != i.dstSize) return false;
+  if (i.same != null) {
+    try {
+      return await i.same!();
+    } catch (_) {
+      return false;
+    }
   }
+  // Remote (FTP / cloud): reading both sides costs as much as copying, so
+  // same size and a copy there that isn't older counts as the same file.
+  return sameTime(i.srcTime, i.dstTime) || (i.srcTime != null && i.dstTime != null && !i.dstTime!.isBefore(i.srcTime!));
 }
 
-/// What the conflict dialog shows: the incoming item vs the existing one.
+/// Byte-by-byte comparison of two local files (stops at the first difference).
+Future<bool> sameContent(String a, String b) => Isolate.run(() {
+      final fa = File(a).openSync(), fb = File(b).openSync();
+      try {
+        if (fa.lengthSync() != fb.lengthSync()) return false;
+        while (true) {
+          final x = fa.readSync(1 << 20), y = fb.readSync(1 << 20);
+          if (x.length != y.length) return false;
+          if (x.isEmpty) return true;
+          for (var k = 0; k < x.length; k++) {
+            if (x[k] != y[k]) return false;
+          }
+        }
+      } finally {
+        fa.closeSync();
+        fb.closeSync();
+      }
+    });
+
+/// CRC-32 of a local file, to compare with the one stored in a zip.
+Future<int> fileCrc32(String p) => Isolate.run(() {
+      final f = File(p).openSync();
+      try {
+        var crc = 0;
+        while (true) {
+          final x = f.readSync(1 << 20);
+          if (x.isEmpty) return crc;
+          crc = getCrc32(x, crc);
+        }
+      } finally {
+        f.closeSync();
+      }
+    });
+
 class ConflictInfo {
-  ConflictInfo(this.name, {this.srcSize, this.srcTime, this.dstSize, this.dstTime, this.dstIsDir = false});
+  ConflictInfo(this.name, {this.srcSize, this.srcTime, this.dstSize, this.dstTime, this.dstIsDir = false, this.same});
   final String name;
+
+  /// Compares contents when that's cheap (both files readable here).
+  Future<bool> Function()? same;
   final int? srcSize, dstSize;
   final DateTime? srcTime, dstTime;
   final bool dstIsDir;
@@ -195,7 +229,8 @@ class ConflictInfo {
         srcTime: a?.modified,
         dstSize: bFile ? b.size : null,
         dstTime: b?.modified,
-        dstIsDir: b?.type == FileSystemEntityType.directory);
+        dstIsDir: b?.type == FileSystemEntityType.directory,
+        same: aFile && bFile ? () => sameContent(src, dst) : null);
   }
 }
 
@@ -231,7 +266,7 @@ class Job {
   bool finished = false;
   final List<String> errors = [];
 
-  /// Files left alone because they already existed (skip / only newer / identical).
+  /// Files left alone because they already existed (skipped or identical).
   int skipped = 0;
 
   /// Paths created or changed, for the media scanner.
@@ -311,10 +346,11 @@ class FileOps {
     var a = _all;
     if (a == null) {
       final ans = await ask(info);
-      if (ans.forAll || ans.action == ConflictAction.newer || ans.action == ConflictAction.skipSame) _all = ans;
+      if (ans.forAll || ans.action == ConflictAction.skipSame) _all = ans;
       a = ans;
     }
-    final d = decideConflict(a.action, info);
+    var d = a.action;
+    if (d == ConflictAction.skipSame) d = await isIdentical(info) ? ConflictAction.skip : ConflictAction.overwrite;
     if (d == ConflictAction.skip) _skips++;
     return d;
   }
@@ -409,9 +445,8 @@ class FileOps {
       case ConflictAction.rename:
         final dir = parentOf(dst);
         return join(dir, uniqueName(nameOf(dst), (n) => FileSystemEntity.typeSync(join(dir, n), followLinks: false) != FileSystemEntityType.notFound));
-      case ConflictAction.newer:
       case ConflictAction.skipSame:
-        return null; // decideConflict never returns these
+        return null; // _decide never returns it
     }
   }
 
@@ -578,7 +613,7 @@ class FileOps {
 
   Future<void> _extract(Job job) async {
     // Files that already exist go through the same choices as a copy
-    // (replace, skip, rename, only newer, skip identical) before unpacking.
+    // (replace, skip, rename, skip identical) before unpacking.
     final skip = <String>[];
     final rename = <String, String>{};
     for (final it in await readZip(job.sources.first)) {
@@ -588,7 +623,8 @@ class FileOps {
       if (t == FileSystemEntityType.notFound) continue;
       final st = FileStat.statSync(dst);
       final info = ConflictInfo(nameOf(it.name),
-          srcSize: it.size, srcTime: it.modified, dstSize: t == FileSystemEntityType.directory ? null : st.size, dstTime: st.modified, dstIsDir: t == FileSystemEntityType.directory);
+          srcSize: it.size, srcTime: it.modified, dstSize: t == FileSystemEntityType.directory ? null : st.size, dstTime: st.modified, dstIsDir: t == FileSystemEntityType.directory,
+          same: it.crc == null ? null : () async => await fileCrc32(dst) == it.crc);
       switch (await _decide(info)) {
         case ConflictAction.cancel:
           throw JobCancelled();
@@ -752,8 +788,9 @@ void _extractWorker(List<Object?> a) {
 
 /// Entries inside a zip, for browsing.
 class ZipItem {
-  ZipItem(this.name, this.size, this.isDir, this.modified);
+  ZipItem(this.name, this.size, this.isDir, this.modified, [this.crc]);
   final String name; // full path inside the archive, "/" separated
+  final int? crc;
   final int size;
   final bool isDir;
   final DateTime modified;
@@ -765,7 +802,7 @@ Future<List<ZipItem>> readZip(String path) => Isolate.run(() {
         final archive = ZipDecoder().decodeStream(input);
         return [
           for (final f in archive.files)
-            ZipItem(f.name.replaceAll('\\', '/'), f.size, f.isDirectory, f.lastModDateTime),
+            ZipItem(f.name.replaceAll('\\', '/'), f.size, f.isDirectory, f.lastModDateTime, f.crc32),
         ];
       } finally {
         input.closeSync();
