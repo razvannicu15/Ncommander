@@ -54,7 +54,8 @@ jobs:
           pip install --quiet pyftpdlib
           mkdir -p /tmp/ftproot
           python3 -m pyftpdlib -p 2121 -w -d /tmp/ftproot -u nc -P pw > /tmp/ftp.log 2>&1 &
-          sudo apt-get install -y -qq pure-ftpd >/dev/null 2>&1 || sudo apt-get install -y pure-ftpd
+          sudo apt-get update -qq >/dev/null 2>&1 || true
+          sudo apt-get install -y -qq --fix-missing pure-ftpd >/dev/null 2>&1 || sudo apt-get install -y --fix-missing pure-ftpd
           sudo useradd -m -s /bin/bash ncp && echo 'ncp:pw' | sudo chpasswd
           sudo openssl req -x509 -nodes -newkey rsa:2048 -days 2 -subj /CN=localhost \
             -keyout /etc/ssl/private/pure-ftpd.pem -out /etc/ssl/private/pure-ftpd.pem 2>/dev/null
