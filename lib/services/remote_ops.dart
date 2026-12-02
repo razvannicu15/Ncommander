@@ -224,6 +224,9 @@ class RemoteOps {
             final names = (await dstV.list(dstDir)).map((e) => e.name).toSet();
             name = uniqueName(name, names.contains);
           }
+        case ConflictAction.newer:
+        case ConflictAction.skipSame:
+          break; // already turned into overwrite / skip by the asker
         case ConflictAction.overwrite:
           if (existing?.isDir == true) {
             try {
