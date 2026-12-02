@@ -31,6 +31,13 @@ class Native {
   }
 
   /// "All files access" on Android 11+, storage permission before.
+  /// Android: keeps transfers running in the background (foreground service
+  /// with a notification); null stops it.
+  static Future<void> busy(String? text) async {
+    if (!Platform.isAndroid) return;
+    await _call('busy', text);
+  }
+
   static Future<bool> hasAccess() async => (await _call<bool>('hasAccess')) ?? true;
   static Future<void> requestAccess() => _call('requestAccess');
 

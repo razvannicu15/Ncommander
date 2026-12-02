@@ -66,6 +66,7 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "hasAccess" -> result.success(hasAccess())
+                    "busy" -> { busy(call.arguments as String?); result.success(null) }
                     "protect" -> result.success(seal(call.arguments as ByteArray))
                     "unprotect" -> result.success(unseal(call.arguments as ByteArray))
                     "systemAccent" -> result.success(
@@ -416,5 +417,24 @@ class MainActivity : FlutterActivity() {
         c.doFinal(data.copyOfRange(12, data.size))
     } catch (e: Exception) {
         null
+    }
+
+    /// Foreground service while a job runs (text) or stop it (null).
+    private var askedNotify = false
+    private fun busy(text: String?) {
+        val i = Intent(this, JobService::class.java)
+        if (text == null) {
+            stopService(i)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotify &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askedNotify = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 77)
+        }
+        i.putExtra("text", text)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (_: Exception) {}
     }
 }

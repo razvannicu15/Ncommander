@@ -127,7 +127,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       toast(context, tr('Oprit', 'Stopped'), icon: Icons.block);
     } else {
       final n = j.kind == JobKind.delete || j.totalFiles == 0 ? j.sources.length : j.totalFiles;
-      toast(context, '${jobVerb(j.kind, past: true)} · ${j.kind == JobKind.delete ? itemsText(n) : filesText(n)}', icon: Icons.check_circle_outline);
+      final done = j.kind == JobKind.delete ? n : (n - j.skipped).clamp(0, n);
+      final skipped = j.skipped > 0 ? tr(' · ${j.skipped} omise', ' · ${j.skipped} skipped') : '';
+      toast(context, '${jobVerb(j.kind, past: true)} · ${j.kind == JobKind.delete ? itemsText(done) : filesText(done)}$skipped', icon: Icons.check_circle_outline);
     }
   }
 
@@ -309,9 +311,11 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (isNetList(cur.path)) return;
     final items = _sel;
     if (items.isEmpty) return;
-    final t = await askTarget(context, move: move, items: items, target: other.path);
-    if (t == null || t.isEmpty) return;
-    runner.add(Job(move ? JobKind.move : JobKind.copy, items.map((e) => e.path).toList(), target: t, items: items));
+    final r = await askTarget(context, move: move, items: items, target: other.path);
+    if (r == null || r.$1.isEmpty) return;
+    final (t, policy) = r;
+    runner.add(Job(move ? JobKind.move : JobKind.copy, items.map((e) => e.path).toList(), target: t, items: items)
+      ..policy = policy == null ? null : ConflictAnswer(policy, forAll: true));
     cur.clearSelection();
   }
 

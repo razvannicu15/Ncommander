@@ -39,6 +39,11 @@ void _android() {
       '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>',
       '<uses-permission android:name="android.permission.INTERNET"/>',
       '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+      '<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>',
+      '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>',
+      '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+      '<uses-permission android:name="android.permission.WAKE_LOCK"/>',
+      '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>',
     ];
     final block = perms.where((p) => !s.contains(p.split('"')[1])).map((p) => '    $p\n').join();
     if (block.isNotEmpty) {
@@ -47,6 +52,13 @@ void _android() {
     }
     if (!s.contains('requestLegacyExternalStorage')) {
       s = s.replaceFirst('<application', '<application\n        android:requestLegacyExternalStorage="true"');
+    }
+    if (!s.contains('.JobService')) {
+      s = s.replaceFirst('</application>', '''    <service
+            android:name=".JobService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+    </application>''');
     }
     if (!s.contains('androidx.core.content.FileProvider')) {
       s = s.replaceFirst('</application>', '''    <provider
@@ -123,6 +135,7 @@ subprojects {
   final ktDir = Directory('android/app/src/main/kotlin/ro/noraz/ncommander');
   if (kt.existsSync() && ktDir.existsSync()) {
     kt.copySync('${ktDir.path}/MainActivity.kt');
-    stdout.writeln('copied MainActivity.kt');
+    File('tool/android/JobService.kt').copySync('${ktDir.path}/JobService.kt');
+    stdout.writeln('copied MainActivity.kt, JobService.kt');
   }
 }

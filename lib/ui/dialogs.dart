@@ -12,10 +12,13 @@ import 'widgets.dart';
 String _what(List<Entry> items) => items.length == 1 ? '„${items.first.name}”' : itemsText(items.length);
 
 /// Total Commander F5/F6: editable target, prefilled with the other panel.
-Future<String?> askTarget(BuildContext context, {required bool move, required List<Entry> items, required String target}) {
+/// Copy / Move dialog: destination, and what to do with files that already
+/// exist there (null = ask each time). Remembers the last choice.
+Future<(String, ConflictAction?)?> askTarget(BuildContext context, {required bool move, required List<Entry> items, required String target}) {
   final ctl = TextEditingController(text: target);
   var editing = false;
-  return showDialog<String>(
+  var policy = _lastPolicy;
+  return showDialog<(String, ConflictAction?)>(
     context: context,
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       final cs = Theme.of(ctx).colorScheme;
@@ -57,11 +60,27 @@ Future<String?> askTarget(BuildContext context, {required bool move, required Li
               style: const TextStyle(fontSize: 14),
               decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.folder_outlined, size: 20)),
             ),
+          const SizedBox(height: 14),
+          Text(tr('Dacă un fișier există deja', 'If a file already exists'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<ConflictAction?>(
+            initialValue: policy,
+            isExpanded: true,
+            decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+            items: [
+              for (final (v, label) in conflictPolicies())
+                DropdownMenuItem(value: v, child: Text(label, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => set(() => policy = v),
+          ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Anulează', 'Cancel'))),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, editing ? ctl.text.trim() : target),
+            onPressed: () {
+              _lastPolicy = policy;
+              Navigator.pop(ctx, (editing ? ctl.text.trim() : target, policy));
+            },
             child: Text(move ? tr('Mută', 'Move') : tr('Copiază', 'Copy')),
           ),
         ],
@@ -69,6 +88,18 @@ Future<String?> askTarget(BuildContext context, {required bool move, required Li
     }),
   );
 }
+
+ConflictAction? _lastPolicy;
+
+/// Choices for existing files, as in the copy dialog (null = ask).
+List<(ConflictAction?, String)> conflictPolicies() => [
+      (null, tr('Întreabă pentru fiecare', 'Ask for each')),
+      (ConflictAction.skipSame, tr('Omite identice, înlocuiește restul', 'Skip identical, replace the rest')),
+      (ConflictAction.newer, tr('Înlocuiește doar cu mai noi', 'Replace only with newer')),
+      (ConflictAction.skip, tr('Omite toate existente', 'Skip all existing')),
+      (ConflictAction.overwrite, tr('Înlocuiește toate', 'Replace all')),
+      (ConflictAction.rename, tr('Păstrează ambele (redenumește)', 'Keep both (rename)')),
+    ];
 
 /// "Memorie internă/DCIM", "Drive personal/Docs": volume or connection name instead of the raw root.
 String friendlyPath(String path) {
@@ -235,7 +266,6 @@ Future<bool> confirmDelete(BuildContext context, List<Entry> items, {bool bin = 
 /// What to do when the target already exists.
 Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) async {
   final cs = Theme.of(context).colorScheme;
-  var all = false;
   String sz(int? v) => v == null ? '—' : fmtSize(v);
   String dt(DateTime? d) => d == null ? '—' : fmtListDate(d);
   final newer = info.srcTime != null && info.dstTime != null && info.srcTime!.isAfter(info.dstTime!);
@@ -255,7 +285,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
                   fontFeatures: const [FontFeature.tabularFigures()],
                 )),
           );
-      void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act, forAll: all));
+      void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act));
       return AlertDialog(
         icon: const Icon(Icons.difference_outlined),
         title: Text(tr('Există deja', 'Already exists')),
@@ -271,15 +301,18 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
               TableRow(children: [cell(tr('Modificat', 'Modified'), head: true), cell(dt(info.srcTime), hi: newer), cell(dt(info.dstTime), hi: !newer && info.srcTime != null)]),
             ],
           ),
-          const SizedBox(height: 6),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: all,
-            onChanged: (v) => set(() => all = v ?? false),
-            title: Text(tr('Pentru toate', 'Apply to all')),
-          ),
+          const SizedBox(height: 14),
+          Text(tr('Pentru toate fișierele care există deja:', 'For every file that already exists:'),
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final (v, label) in conflictPolicies().skip(1))
+              ActionChip(
+                visualDensity: VisualDensity.compact,
+                label: Text(label, style: const TextStyle(fontSize: 12.5)),
+                onPressed: () => Navigator.pop(ctx, ConflictAnswer(v!, forAll: true)),
+              ),
+          ]),
         ]),
         actionsAlignment: MainAxisAlignment.spaceBetween,
         actionsOverflowButtonSpacing: 4,

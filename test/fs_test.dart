@@ -226,4 +226,19 @@ void main() {
     expect(await run(const SearchQuery(foldersOnly: true)), {'notes'});
     expect(await run(const SearchQuery(mask: '*.txt', recursive: false)), isEmpty);
   });
+
+  group('conflict policies', () {
+    final t0 = DateTime(2026, 1, 1, 10, 0, 0);
+    ConflictInfo info(int s1, DateTime t1, int s2, DateTime t2) => ConflictInfo('a', srcSize: s1, srcTime: t1, dstSize: s2, dstTime: t2);
+    test('skip identical', () {
+      expect(decideConflict(ConflictAction.skipSame, info(5, t0, 5, t0.add(const Duration(seconds: 1)))), ConflictAction.skip);
+      expect(decideConflict(ConflictAction.skipSame, info(5, t0, 6, t0)), ConflictAction.overwrite);
+      expect(decideConflict(ConflictAction.skipSame, info(5, t0.add(const Duration(hours: 1)), 5, t0)), ConflictAction.overwrite);
+    });
+    test('only newer', () {
+      expect(decideConflict(ConflictAction.newer, info(5, t0.add(const Duration(minutes: 5)), 5, t0)), ConflictAction.overwrite);
+      expect(decideConflict(ConflictAction.newer, info(5, t0, 9, t0)), ConflictAction.skip);
+      expect(decideConflict(ConflictAction.newer, info(5, t0, 5, t0.add(const Duration(days: 1)))), ConflictAction.skip);
+    });
+  });
 }

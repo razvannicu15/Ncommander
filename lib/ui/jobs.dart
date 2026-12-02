@@ -28,10 +28,12 @@ class JobRunner extends ChangeNotifier {
   Future<void> _next() async {
     if (queue.isEmpty) {
       current = null;
+      Native.busy(null);
       notifyListeners();
       return;
     }
     final j = current = queue.removeAt(0);
+    Native.busy('${jobVerb(j.kind)} · ${j.sources.length == 1 ? nameOf(j.sources.first) : itemsText(j.sources.length)}');
     notifyListeners();
     _sub = j.changes.listen((_) => notifyListeners());
     final ops = FileOps((info) => askConflict(context(), info));

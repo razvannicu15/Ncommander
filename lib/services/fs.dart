@@ -143,7 +143,36 @@ void _measure(String path, TreeStats s) {
 
 enum JobKind { copy, move, delete, zip, extract }
 
-enum ConflictAction { overwrite, skip, rename, cancel }
+/// newer / skipSame are policies for every conflict of the job: overwrite only
+/// with a newer file, or skip files that are already the same.
+enum ConflictAction { overwrite, skip, rename, cancel, newer, skipSame }
+
+/// Same moment, allowing for FAT/zip 2-second steps and FTP listings
+/// that only give minutes.
+bool sameTime(DateTime? a, DateTime? b) {
+  if (a == null || b == null) return false;
+  final d = a.difference(b).inSeconds.abs();
+  if (d <= 2) return true;
+  final coarse = (a.second == 0 && a.millisecond == 0) || (b.second == 0 && b.millisecond == 0);
+  return coarse && d < 60 && a.minute == b.minute;
+}
+
+/// Turns a policy into what to do with this particular file.
+ConflictAction decideConflict(ConflictAction a, ConflictInfo i) {
+  switch (a) {
+    case ConflictAction.newer:
+      if (i.dstIsDir || i.srcTime == null || i.dstTime == null) return ConflictAction.skip;
+      return i.srcTime!.difference(i.dstTime!).inSeconds > 2 ? ConflictAction.overwrite : ConflictAction.skip;
+    case ConflictAction.skipSame:
+      if (i.dstIsDir) return ConflictAction.skip;
+      // Same size and the copy there isn't older: an earlier upload gets the
+      // server's time, so "not older" counts as the same file too.
+      final notOlder = sameTime(i.srcTime, i.dstTime) || (i.srcTime != null && i.dstTime != null && !i.dstTime!.isBefore(i.srcTime!));
+      return i.srcSize != null && i.srcSize == i.dstSize && notOlder ? ConflictAction.skip : ConflictAction.overwrite;
+    default:
+      return a;
+  }
+}
 
 /// What the conflict dialog shows: the incoming item vs the existing one.
 class ConflictInfo {
@@ -187,6 +216,9 @@ class Job {
   final JobKind kind;
   final List<String> sources;
 
+  /// Chosen before starting (copy dialog): what to do when a file exists.
+  ConflictAnswer? policy;
+
   /// The selected entries (remote ones carry their cloud IDs).
   final List<Entry> items;
   final String target;
@@ -198,6 +230,9 @@ class Job {
   bool cancelled = false;
   bool finished = false;
   final List<String> errors = [];
+
+  /// Files left alone because they already existed (skip / only newer / identical).
+  int skipped = 0;
 
   /// Paths created or changed, for the media scanner.
   final List<String> touched = [];
@@ -236,11 +271,13 @@ class FileOps {
   FileOps(this.ask);
   final ConflictAsker ask;
   ConflictAnswer? _all;
+  int _skips = 0;
 
   static const _chunk = 1 << 20;
 
   Future<void> run(Job job) async {
-    _all = null;
+    _all = job.policy;
+    _skips = 0;
     try {
       final remote = isRemote(job.target) || job.sources.any(isRemote);
       if (remote && job.kind != JobKind.zip && job.kind != JobKind.extract) {
@@ -261,19 +298,25 @@ class FileOps {
     } on JobCancelled {
       job.cancelled = true;
     } finally {
+      job.skipped = _skips;
       job.close();
     }
   }
 
   /// Conflict question for remote transfers (same "for all" memory).
-  Future<ConflictAction> _askRemote(ConflictInfo info) async {
+  Future<ConflictAction> _askRemote(ConflictInfo info) => _decide(info);
+
+  /// The job's policy, or the user's answer (kept when it's for all).
+  Future<ConflictAction> _decide(ConflictInfo info) async {
     var a = _all;
     if (a == null) {
       final ans = await ask(info);
-      if (ans.forAll) _all = ans;
+      if (ans.forAll || ans.action == ConflictAction.newer || ans.action == ConflictAction.skipSame) _all = ans;
       a = ans;
     }
-    return a.action;
+    final d = decideConflict(a.action, info);
+    if (d == ConflictAction.skip) _skips++;
+    return d;
   }
 
   Future<void> _transfer(Job job) async {
@@ -356,13 +399,7 @@ class FileOps {
   /// Asks what to do with an existing target. Returns the path to write
   /// (same or renamed) or null to skip.
   Future<String?> _resolve(String src, String dst, bool dstIsDir) async {
-    var a = _all;
-    if (a == null) {
-      final ans = await ask(ConflictInfo.local(src, dst));
-      if (ans.forAll) _all = ans;
-      a = ans;
-    }
-    switch (a.action) {
+    switch (await _decide(ConflictInfo.local(src, dst))) {
       case ConflictAction.skip:
         return null;
       case ConflictAction.cancel:
@@ -372,6 +409,9 @@ class FileOps {
       case ConflictAction.rename:
         final dir = parentOf(dst);
         return join(dir, uniqueName(nameOf(dst), (n) => FileSystemEntity.typeSync(join(dir, n), followLinks: false) != FileSystemEntityType.notFound));
+      case ConflictAction.newer:
+      case ConflictAction.skipSame:
+        return null; // decideConflict never returns these
     }
   }
 
@@ -537,9 +577,32 @@ class FileOps {
   }
 
   Future<void> _extract(Job job) async {
-    // Conflicts inside archives: overwrite (TC asks once; keep it simple and safe
-    // by extracting into a folder named after the archive when needed).
-    await _runIsolate(job, _extractWorker, [job.sources.first, job.target]);
+    // Files that already exist go through the same choices as a copy
+    // (replace, skip, rename, only newer, skip identical) before unpacking.
+    final skip = <String>[];
+    final rename = <String, String>{};
+    for (final it in await readZip(job.sources.first)) {
+      if (it.isDir) continue;
+      final dst = join(job.target, it.name);
+      final t = FileSystemEntity.typeSync(dst, followLinks: false);
+      if (t == FileSystemEntityType.notFound) continue;
+      final st = FileStat.statSync(dst);
+      final info = ConflictInfo(nameOf(it.name),
+          srcSize: it.size, srcTime: it.modified, dstSize: t == FileSystemEntityType.directory ? null : st.size, dstTime: st.modified, dstIsDir: t == FileSystemEntityType.directory);
+      switch (await _decide(info)) {
+        case ConflictAction.cancel:
+          throw JobCancelled();
+        case ConflictAction.rename:
+          final slash = it.name.lastIndexOf('/');
+          final dir = slash < 0 ? '' : it.name.substring(0, slash + 1);
+          rename[it.name] = dir + uniqueName(nameOf(it.name), (n) => FileSystemEntity.typeSync(join(job.target, '$dir$n'), followLinks: false) != FileSystemEntityType.notFound);
+        case ConflictAction.overwrite:
+          break;
+        default:
+          skip.add(it.name);
+      }
+    }
+    await _runIsolate(job, _extractWorker, [job.sources.first, job.target, skip, rename]);
     job.touched.add(job.target);
   }
 
@@ -638,6 +701,8 @@ void _extractWorker(List<Object?> a) {
   final send = a[0] as SendPort;
   final zip = a[1] as String;
   final outDir = a[2] as String;
+  final skip = (a.length > 3 ? a[3] as List : const []).cast<String>().toSet();
+  final rename = (a.length > 4 ? a[4] as Map : const {}).cast<String, String>();
   final errors = <String>[];
   final input = InputFileStream(zip);
   try {
@@ -646,7 +711,12 @@ void _extractWorker(List<Object?> a) {
     var done = 0;
     final root = Directory(outDir).absolute.path;
     for (final f in files) {
-      final rel = f.name.replaceAll('\\', '/');
+      if (skip.contains(f.name)) {
+        done++;
+        send.send([done, files.length, nameOf(f.name)]);
+        continue;
+      }
+      final rel = (rename[f.name] ?? f.name).replaceAll('\\', '/');
       final dest = Directory('$root/$rel').absolute.path;
       final norm = Uri.file(dest).normalizePath().toFilePath();
       // Zip-slip guard: entries must stay inside the target folder.

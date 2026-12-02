@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -237,6 +238,9 @@ class RemoteOps {
     }
 
     String? tmp;
+    var attempt = 0;
+    while (true) {
+    final before = job.doneBytes;
     try {
       if (srcV == null && dstV != null) {
         await dstV.upload(src.path, dstDir, name, _bytes, _cancelled);
@@ -277,6 +281,18 @@ class RemoteOps {
         throw JobCancelled();
       }
       _cleanPart(dstV == null ? '${join(dstDir, name)}.ncpart' : null);
+      // Network hiccup (Wi-Fi asleep, app was in the background, server
+      // dropped us): wait and send this file again, a few times.
+      if (transientError(err) && attempt < 4) {
+        attempt++;
+        job.doneBytes = before;
+        job.current = '$name · ${tr('reconectez', 'reconnecting')} ($attempt)';
+        job.ping(force: true);
+        await Future<void>.delayed(Duration(seconds: 2 * attempt));
+        job.check();
+        job.current = name;
+        continue;
+      }
       job.errors.add('$name: ${remoteError(err)}');
       return false;
     } finally {
@@ -284,7 +300,9 @@ class RemoteOps {
         try {
           File(tmp).deleteSync();
         } catch (_) {}
+        tmp = null;
       }
+    }
     }
   }
 
@@ -323,4 +341,12 @@ Future<bool> remoteExists(String dir, String name) async {
   final v = vfsFor(dir);
   if (v == null) return false;
   return (await v.find(dir, name)) != null;
+}
+
+/// Errors worth retrying: the connection, not the file or the permissions.
+bool transientError(Object e) {
+  if (e is SocketException || e is TimeoutException || e is HandshakeException || e is HttpException) return true;
+  final t = e.toString().toLowerCase();
+  return t.contains('connection') || t.contains('socket') || t.contains('timed out') || t.contains('broken pipe') ||
+      t.contains('network') || t.contains('închis conexiunea') || t.contains('closed the connection') || t.contains('421') || t.contains('425') || t.contains('426');
 }
