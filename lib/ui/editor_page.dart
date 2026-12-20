@@ -12,13 +12,20 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
+import '../core/text_encoding.dart';
 import 'viewers.dart' show codeLanguage;
 import 'widgets.dart';
 
 /// Built-in viewer / editor for text files (TC F3 / F4).
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key, required this.path, this.edit = false});
+  const EditorPage({super.key, required this.path, this.edit = false, this.title, this.onSaved});
   final String path;
+
+  /// Shown instead of the file name (a remote file edited from a copy).
+  final String? title;
+
+  /// After each save (e.g. upload the copy back to the FTP server).
+  final Future<void> Function()? onSaved;
 
   /// Open straight in edit mode (F4).
   final bool edit;
@@ -28,7 +35,10 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> {
-  static const _maxBytes = 2 * 1024 * 1024;
+  static const _maxBytes = 8 * 1024 * 1024;
+  TextEnc _enc = TextEnc.utf8;
+  int _bom = 0;
+  bool _crlf = false;
 
   final _ctl = CodeLineEditingController();
   String _original = '';
@@ -67,14 +77,13 @@ class _EditorPageState extends State<EditorPage> {
         return;
       }
       final bytes = await f.readAsBytes();
-      String text;
-      try {
-        text = utf8.decode(bytes);
-      } on FormatException {
-        // Not UTF-8: show Latin-1 read-only so nothing gets corrupted on save.
-        text = latin1.decode(bytes);
-        _readOnly = true;
-      }
+      // Same encoding and line endings on save as the file had (UTF-8,
+      // Windows-1250, UTF-16; CR LF from Windows stays CR LF).
+      (_enc, _bom) = sniffEncoding(bytes.length > 65536 ? bytes.sublist(0, 65536) : bytes);
+      if (_enc == TextEnc.utf8 && _bom == 0 && !_validFull(bytes)) _enc = TextEnc.cp1250;
+      var text = decodeBytes(bytes.sublist(_bom), _enc);
+      _crlf = text.contains('\r\n');
+      if (_crlf) text = text.replaceAll('\r\n', '\n');
       _original = text;
       _ctl.text = text;
       try {
@@ -93,10 +102,18 @@ class _EditorPageState extends State<EditorPage> {
     try {
       final f = File(widget.path);
       final tmp = File('${widget.path}.nctmp');
-      await tmp.writeAsString(_ctl.text, flush: true);
+      var text = _ctl.text;
+      if (_crlf) text = text.replaceAll('\n', '\r\n');
+      final bom = <int>[
+        if (_bom > 0 && _enc == TextEnc.utf8) ...[0xEF, 0xBB, 0xBF],
+        if (_bom > 0 && _enc == TextEnc.utf16le) ...[0xFF, 0xFE],
+        if (_bom > 0 && _enc == TextEnc.utf16be) ...[0xFE, 0xFF],
+      ];
+      await tmp.writeAsBytes([...bom, ...encodeText(text, _enc)], flush: true);
       await tmp.rename(f.path);
       _original = _ctl.text;
       Native.scan([widget.path]);
+      await widget.onSaved?.call();
       if (mounted) {
         setState(() {});
         toast(context, tr('Salvat', 'Saved'), icon: Icons.check_circle_outline);
@@ -141,10 +158,10 @@ class _EditorPageState extends State<EditorPage> {
         appBar: AppBar(
           titleSpacing: 0,
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${_dirty ? '• ' : ''}${nameOf(widget.path)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+            Text('${_dirty ? '• ' : ''}${widget.title ?? nameOf(widget.path)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
             if (!_loading && _error == null)
               Text(
-                '${tr('$lines rânduri', '$lines lines')}${_readOnly ? ' · ${tr('doar citire', 'read-only')}' : ''}',
+                '${tr('$lines rânduri', '$lines lines')} · ${encLabel(_enc)}${_crlf ? ' · CRLF' : ''}${_readOnly ? ' · ${tr('doar citire', 'read-only')}' : ''}',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
           ]),
@@ -237,5 +254,14 @@ class _EditorPageState extends State<EditorPage> {
         ]),
       ),
     );
+  }
+}
+
+bool _validFull(List<int> b) {
+  try {
+    utf8.decode(b);
+    return true;
+  } on FormatException {
+    return false;
   }
 }

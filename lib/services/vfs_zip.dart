@@ -46,6 +46,19 @@ class ZipVfs extends Vfs {
   }
 
   @override
+  List<String> get hashes => const ['crc32'];
+
+  @override
+  Future<String?> hash(Entry e, String algo) async {
+    if (algo != 'crc32') return null;
+    final id = e.id ?? _inner(e.path);
+    for (final it in await _all()) {
+      if (it.name == id) return it.crc?.toRadixString(16).padLeft(8, '0');
+    }
+    return null;
+  }
+
+  @override
   Future<void> download(Entry e, String localPath, OnBytes onBytes, bool Function() cancelled) async {
     await extractOne(_zip, e.id ?? _inner(e.path), localPath);
     onBytes(e.size);

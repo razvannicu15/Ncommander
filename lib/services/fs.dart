@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:crypto/crypto.dart' as crypto;
+
 import 'package:archive/archive_io.dart';
 
 import '../core/file_types.dart';
@@ -162,14 +164,13 @@ Future<bool> isIdentical(ConflictInfo i) async {
   if (i.dstIsDir || i.srcSize == null || i.srcSize != i.dstSize) return false;
   if (i.same != null) {
     try {
-      return await i.same!();
-    } catch (_) {
-      return false;
-    }
+      final r = await i.same!();
+      if (r != null) return r;
+    } catch (_) {}
   }
-  // Remote (FTP / cloud): reading both sides costs as much as copying, so
-  // same size and a copy there that isn't older counts as the same file.
-  return sameTime(i.srcTime, i.dstTime) || (i.srcTime != null && i.dstTime != null && !i.dstTime!.isBefore(i.srcTime!));
+  // No checksum available (cloud, FTP servers without HASH): size + date.
+  if (sameTime(i.srcTime, i.dstTime)) return true;
+  return !i.strictTime && i.srcTime != null && i.dstTime != null && !i.dstTime!.isBefore(i.srcTime!);
 }
 
 /// Byte-by-byte comparison of two local files (stops at the first difference).
@@ -191,6 +192,42 @@ Future<bool> sameContent(String a, String b) => Isolate.run(() {
       }
     });
 
+/// Lowercase hex checksum of a local file: "crc32", "md5", "sha1", "sha256".
+Future<String> localHash(String p, String algo) => Isolate.run(() {
+      final f = File(p).openSync();
+      try {
+        if (algo == 'crc32') {
+          var crc = 0;
+          while (true) {
+            final x = f.readSync(1 << 20);
+            if (x.isEmpty) break;
+            crc = getCrc32(x, crc);
+          }
+          return crc.toRadixString(16).padLeft(8, '0');
+        }
+        final h = switch (algo) { 'md5' => crypto.md5, 'sha1' => crypto.sha1, _ => crypto.sha256 };
+        final out = _DigestSink();
+        final sink = h.startChunkedConversion(out);
+        while (true) {
+          final x = f.readSync(1 << 20);
+          if (x.isEmpty) break;
+          sink.add(x);
+        }
+        sink.close();
+        return out.value.toString();
+      } finally {
+        f.closeSync();
+      }
+    });
+
+class _DigestSink implements Sink<crypto.Digest> {
+  late crypto.Digest value;
+  @override
+  void add(crypto.Digest data) => value = data;
+  @override
+  void close() {}
+}
+
 /// CRC-32 of a local file, to compare with the one stored in a zip.
 Future<int> fileCrc32(String p) => Isolate.run(() {
       final f = File(p).openSync();
@@ -207,11 +244,16 @@ Future<int> fileCrc32(String p) => Isolate.run(() {
     });
 
 class ConflictInfo {
-  ConflictInfo(this.name, {this.srcSize, this.srcTime, this.dstSize, this.dstTime, this.dstIsDir = false, this.same});
+  ConflictInfo(this.name, {this.srcSize, this.srcTime, this.dstSize, this.dstTime, this.dstIsDir = false, this.same, this.strictTime = true});
   final String name;
 
-  /// Compares contents when that's cheap (both files readable here).
-  Future<bool> Function()? same;
+  /// Compares contents (checksums); null from it means "can't tell".
+  Future<bool?> Function()? same;
+
+  /// The target keeps original dates (local disk, FTP with MFMT), so a
+  /// different date means a different file. Otherwise the date there is
+  /// the upload time and only "not older" can be checked.
+  final bool strictTime;
   final int? srcSize, dstSize;
   final DateTime? srcTime, dstTime;
   final bool dstIsDir;
@@ -342,7 +384,16 @@ class FileOps {
   Future<ConflictAction> _askRemote(ConflictInfo info) => _decide(info);
 
   /// The job's policy, or the user's answer (kept when it's for all).
-  Future<ConflictAction> _decide(ConflictInfo info) async {
+  Future<ConflictAction> _decide(ConflictInfo info) {
+    // Parallel transfers ask one at a time (and the second sees "for all").
+    final r = _askLock.then((_) => _decide0(info));
+    _askLock = r.then((_) {}, onError: (_) {});
+    return r;
+  }
+
+  Future<void> _askLock = Future.value();
+
+  Future<ConflictAction> _decide0(ConflictInfo info) async {
     var a = _all;
     if (a == null) {
       final ans = await ask(info);

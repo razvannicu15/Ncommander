@@ -5,6 +5,7 @@ import 'package:ncommander/core/format.dart';
 import 'package:ncommander/core/i18n.dart';
 import 'package:ncommander/models/entry.dart';
 import 'package:ncommander/services/fs.dart';
+import 'package:ncommander/core/text_encoding.dart';
 
 late Directory tmp;
 
@@ -243,5 +244,29 @@ void main() {
       expect(await isIdentical(ConflictInfo('a', srcSize: 5, srcTime: t0, dstSize: 6, dstTime: t0)), isFalse);
       expect(await isIdentical(ConflictInfo('a', srcSize: 5, srcTime: t0.add(const Duration(hours: 1)), dstSize: 5, dstTime: t0)), isFalse);
     });
+  });
+
+  group('text encodings', () {
+    test('Windows-1250 round trip with Romanian letters', () {
+      const t = 'Țară, ștrudel, ăîâ ĂÎÂ';
+      final b = encodeText(t, TextEnc.cp1250);
+      expect(b.every((x) => x < 256), isTrue);
+      expect(decodeBytes(b, TextEnc.cp1250), 'Ţară, ştrudel, ăîâ ĂÎÂ');
+      expect(sniffEncoding(b).$1, TextEnc.cp1250);
+      expect(sniffEncoding(encodeText(t, TextEnc.utf8)).$1, TextEnc.utf8);
+    });
+    test('binary vs text', () {
+      expect(looksBinary([0x50, 0x4B, 3, 4, 0, 0, 1]), isTrue);
+      expect(looksBinary('salut\nlume\r\n'.codeUnits), isFalse);
+    });
+  });
+
+  test('checksums of local files', () async {
+    final d = Directory.systemTemp.createTempSync('nch');
+    final f = File('${d.path}/a')..writeAsStringSync('abc');
+    expect(await localHash(f.path, 'md5'), '900150983cd24fb0d6963f7d28e17f72');
+    expect(await localHash(f.path, 'sha1'), 'a9993e364706816aba3e25717850c26c9cd0d89d');
+    expect(await localHash(f.path, 'crc32'), '352441c2');
+    d.deleteSync(recursive: true);
   });
 }

@@ -14,6 +14,7 @@ import 'package:ncommander/services/native.dart';
 import 'package:ncommander/services/store.dart';
 import 'package:ncommander/ui/commander_page.dart';
 import 'package:ncommander/ui/editor_page.dart';
+import 'package:ncommander/ui/lister_page.dart';
 import 'package:ncommander/ui/search_page.dart';
 import 'package:ncommander/ui/settings_page.dart';
 import 'package:ncommander/ui/zip_page.dart';
@@ -207,6 +208,28 @@ void main() {
     });
     await t.pump(const Duration(milliseconds: 300));
     await shot(t, '11_editor');
+
+    // F3 Lister on a log: colours for ERROR / WARN, line numbers, status bar.
+    final log = File('$home/Download/server.log');
+    log.writeAsStringSync([
+      for (var i = 0; i < 400; i++)
+        '2026-12-20 21:${(i ~/ 60 % 60).toString().padLeft(2, '0')}:${(i % 60).toString().padLeft(2, '0')} '
+            '${i % 17 == 5 ? 'ERROR' : i % 9 == 2 ? 'WARN ' : i % 4 == 0 ? 'DEBUG' : 'INFO '} '
+            '${i % 17 == 5 ? 'ftp: connection reset by peer (retry ${i % 3 + 1}/4)' : i % 9 == 2 ? 'slow transfer: 1.2 MB/s on /backup/foto_$i.jpg' : 'copied /backup/foto_$i.jpg (${i * 13 % 900 + 100} KB)'}'
+    ].join('\n'));
+    await t.pumpWidget(const SizedBox());
+    await t.runAsync(() async {
+      await t.pumpWidget(app(ListerPage(path: log.path), Brightness.dark));
+      await Future.delayed(const Duration(milliseconds: 800));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    await shot(t, '11b_lister_log_dark');
+    await t.runAsync(() async {
+      await t.pumpWidget(app(ListerPage(path: '$home/Download/NetScan-android.apk'), Brightness.light));
+      await Future.delayed(const Duration(milliseconds: 800));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    await shot(t, '11c_lister_hex');
 
     // Properties of a selection (folder size measured in the background).
     await commander(t, Brightness.light, left: '', select: ['Download']);

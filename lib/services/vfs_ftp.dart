@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../core/i18n.dart';
 import '../models/entry.dart';
@@ -121,14 +122,25 @@ class _PlainData implements _Data {
   Future<void> start() async {}
   @override
   Stream<List<int>> get input => s;
+  int _queued = 0;
+
   @override
   Future<void> write(List<int> bytes) async {
     s.add(bytes);
-    await s.flush();
+    // Let a few MB queue up in the socket before waiting for it to drain:
+    // waiting after every chunk left the line idle between chunks.
+    _queued += bytes.length;
+    if (_queued >= 4 << 20) {
+      _queued = 0;
+      await s.flush();
+    }
   }
 
   @override
-  Future<void> finish() => s.close();
+  Future<void> finish() async {
+    await s.flush();
+    await s.close();
+  }
   @override
   void destroy() => s.destroy();
 }
@@ -234,6 +246,15 @@ class FtpClient {
 
   final _w = _Wire();
   bool _mlsd = false;
+
+  /// MFMT: the server lets us set a file's date (kept after upload).
+  bool mfmt = false;
+
+  /// Checksums the server can compute itself, best first ("sha256", "sha1",
+  /// "md5", "crc32"), via HASH or the older XSHA256 / XSHA1 / XMD5 / XCRC.
+  List<String> hashes = const [];
+  bool _hashCmd = false;
+  String? _hashNow;
   bool connected = false;
   static const _timeout = Duration(seconds: 30);
 
@@ -299,7 +320,24 @@ class FtpClient {
     }
     await cmd('OPTS UTF8 ON');
     final feat = await cmd('FEAT');
-    _mlsd = feat.text.toUpperCase().contains('MLSD');
+    final ft = feat.text.toUpperCase();
+    _mlsd = ft.contains('MLSD');
+    mfmt = RegExp(r'^\s*MFMT', multiLine: true).hasMatch(ft);
+    final hs = <String>{};
+    final hl = RegExp(r'^\s*HASH\s+(.+)$', multiLine: true).firstMatch(ft);
+    if (hl != null) {
+      _hashCmd = true;
+      for (final a in hl.group(1)!.split(';')) {
+        final n = a.replaceAll('*', '').replaceAll('-', '').trim().toLowerCase();
+        if (const ['sha256', 'sha1', 'md5', 'crc32'].contains(n)) hs.add(n);
+        if (a.contains('*')) _hashNow = n;
+      }
+    }
+    if (RegExp(r'^\s*XSHA256', multiLine: true).hasMatch(ft)) hs.add('sha256');
+    if (RegExp(r'^\s*XSHA1', multiLine: true).hasMatch(ft)) hs.add('sha1');
+    if (RegExp(r'^\s*XMD5', multiLine: true).hasMatch(ft)) hs.add('md5');
+    if (RegExp(r'^\s*XCRC', multiLine: true).hasMatch(ft)) hs.add('crc32');
+    hashes = [for (final a in const ['sha256', 'sha1', 'md5', 'crc32']) if (hs.contains(a)) a];
     await _expect('TYPE I');
     connected = true;
   }
@@ -495,16 +533,30 @@ class FtpClient {
     }
     await sec;
     final out = await File(localPath).open(mode: FileMode.write);
+    // Network chunks are small (a few KB); writing each one to disk with an
+    // await capped the speed. Collect ~1 MB, write while the next arrives.
+    final buf = BytesBuilder(copy: false);
+    Future<void> pending = Future.value();
     try {
       await for (final chunk in _guard(d.input, 'RETR')) {
         if (cancelled()) {
           d.destroy();
           throw JobCancelled();
         }
-        await out.writeFrom(chunk);
+        buf.add(chunk);
         onBytes(chunk.length);
+        if (buf.length >= 1 << 20) {
+          final block = buf.takeBytes();
+          await pending;
+          pending = out.writeFrom(block);
+        }
       }
+      await pending;
+      if (buf.isNotEmpty) await out.writeFrom(buf.takeBytes());
     } finally {
+      try {
+        await pending;
+      } catch (_) {}
       await out.close();
       d.destroy();
     }
@@ -527,13 +579,16 @@ class FtpClient {
     await sec;
     final input = await File(localPath).open();
     try {
+      // Read the next block from disk while the current one goes out.
+      var next = input.read(1 << 20);
       while (true) {
         if (cancelled()) {
           d.destroy();
           throw JobCancelled();
         }
-        final chunk = await input.read(256 * 1024);
+        final chunk = await next;
         if (chunk.isEmpty) break;
+        next = input.read(1 << 20);
         await d.write(chunk);
         onBytes(chunk.length);
       }
@@ -543,6 +598,46 @@ class FtpClient {
     }
     final done = await _reply();
     if (!done.ok) throw RemoteException('STOR: ${done.code} ${done.text}');
+  }
+
+  /// Sets a file's date (MFMT, UTC) so a later copy can tell it's the same file.
+  Future<void> setTime(String path, DateTime t) async {
+    if (!mfmt) return;
+    final u = t.toUtc();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final stamp = '${u.year.toString().padLeft(4, '0')}${two(u.month)}${two(u.day)}${two(u.hour)}${two(u.minute)}${two(u.second)}';
+    try {
+      await cmd('MFMT $stamp $path');
+    } catch (_) {}
+  }
+
+  /// Server-side checksum of a file (lowercase hex), or null.
+  Future<String?> hash(String path, String algo) async {
+    if (!hashes.contains(algo)) return null;
+    FtpReply r;
+    if (_hashCmd) {
+      final name = switch (algo) { 'sha256' => 'SHA-256', 'sha1' => 'SHA-1', 'md5' => 'MD5', _ => 'CRC32' };
+      if (_hashNow != algo) {
+        final o = await cmd('OPTS HASH $name');
+        if (o.code == 200) _hashNow = algo;
+      }
+      r = await cmd('HASH $path');
+      if (r.code != 213) return null;
+      // "213 SHA-256 0-49 <hex> file"
+      final m = RegExp(r'\b([0-9a-fA-F]{8,})\b').allMatches(r.text).map((m) => m.group(1)!).toList();
+      return m.isEmpty ? null : _norm(m.first, algo);
+    }
+    final c = switch (algo) { 'sha256' => 'XSHA256', 'sha1' => 'XSHA1', 'md5' => 'XMD5', _ => 'XCRC' };
+    r = await cmd('$c "$path"');
+    if (r.code < 200 || r.code >= 300) r = await cmd('$c $path');
+    if (r.code < 200 || r.code >= 300) return null;
+    final m = RegExp(r'\b([0-9a-fA-F]{8,64})\b').firstMatch(r.text);
+    return m == null ? null : _norm(m.group(1)!, algo);
+  }
+
+  static String _norm(String h, String algo) {
+    final x = h.toLowerCase();
+    return algo == 'crc32' ? x.padLeft(8, '0') : x;
   }
 
   Future<void> mkd(String path) => _expect('MKD $path');
@@ -645,8 +740,8 @@ Entry? parseList(String line, String prefix) {
 class FtpVfs extends Vfs {
   FtpVfs(super.conn);
 
-  FtpClient? _browse, _xfer;
-  Future<void> _browseLock = Future.value(), _xferLock = Future.value();
+  FtpClient? _browse;
+  Future<void> _browseLock = Future.value();
 
   /// Set when the server can't do encrypted data connections (remembered).
   late bool _clearData = conn.clearData;
@@ -662,55 +757,38 @@ class FtpVfs extends Vfs {
     return base.endsWith('/') ? '$base${rel.substring(1)}' : '$base$rel';
   }
 
+  /// Browsing uses one connection, one command at a time. Transfers use a
+  /// small pool so several files go at once (many small files were slow one
+  /// by one: each needs its own data connection and server round trips).
   Future<T> _run<T>(bool xfer, Future<T> Function(FtpClient c) f) {
-    final prev = xfer ? _xferLock : _browseLock;
+    if (xfer) return _runPooled(f);
+    final prev = _browseLock;
     final done = Completer<void>();
-    if (xfer) {
-      _xferLock = done.future;
-    } else {
-      _browseLock = done.future;
-    }
+    _browseLock = done.future;
     return prev.then((_) async {
       try {
         for (var attempt = 0;; attempt++) {
-          var c = xfer ? _xfer : _browse;
+          var c = _browse;
           try {
             if (c == null || !c.connected) {
-              c = _make();
-              if (xfer) {
-                _xfer = c;
-              } else {
-                _browse = c;
-              }
+              c = _browse = _make();
               await c.connect();
             }
             return await f(c);
           } on JobCancelled {
-            // The connection is mid-transfer: start fresh next time.
             c?.destroy();
-            if (xfer) _xfer = null;
+            _browse = null;
             rethrow;
           } on TlsDataException {
             c?.destroy();
-            if (xfer) {
-              _xfer = null;
-            } else {
-              _browse = null;
-            }
-            if (_clearData) throw RemoteException(tr('Conexiunea de date TLS nu merge', 'The TLS data connection fails'));
-            _clearData = true; // and try again with PROT C
-            conn.clearData = true;
-            store.save(notify: false);
+            _browse = null;
+            _noTls();
           } on RemoteException {
             rethrow;
           } catch (e) {
             // Dropped idle connection: reconnect once.
             c?.destroy();
-            if (xfer) {
-              _xfer = null;
-            } else {
-              _browse = null;
-            }
+            _browse = null;
             if (attempt >= 1) rethrow;
           }
         }
@@ -718,6 +796,88 @@ class FtpVfs extends Vfs {
         done.complete();
       }
     });
+  }
+
+  void _noTls() {
+    if (_clearData) throw RemoteException(tr('Conexiunea de date TLS nu merge', 'The TLS data connection fails'));
+    _clearData = true; // and try again with PROT C
+    conn.clearData = true;
+    store.save(notify: false);
+  }
+
+  /// Parallel transfers at most; lowered when the server refuses more logins.
+  int maxXfer = 3;
+  final _idle = <FtpClient>[];
+  int _busy = 0;
+  final _waiting = Queue<Completer<void>>();
+
+  Future<FtpClient> _take() async {
+    while (true) {
+      while (_idle.isNotEmpty) {
+        final c = _idle.removeLast();
+        if (c.connected) {
+          _busy++;
+          return c;
+        }
+      }
+      if (_busy < maxXfer) {
+        _busy++;
+        final c = _make();
+        try {
+          await c.connect();
+          return c;
+        } catch (e) {
+          _busy--;
+          c.destroy();
+          // "421 Too many connections": go on with the ones already open.
+          if (_busy > 0 && (e.toString().contains('421') || e.toString().contains('530') || e is SocketException)) {
+            maxXfer = _busy;
+            continue;
+          }
+          rethrow;
+        }
+      }
+      final w = Completer<void>();
+      _waiting.add(w);
+      await w.future;
+    }
+  }
+
+  void _give(FtpClient c, {bool keep = true}) {
+    _busy--;
+    if (keep && c.connected) {
+      _idle.add(c);
+    } else {
+      c.destroy();
+    }
+    if (_waiting.isNotEmpty) _waiting.removeFirst().complete();
+  }
+
+  Future<T> _runPooled<T>(Future<T> Function(FtpClient c) f) async {
+    for (var attempt = 0;; attempt++) {
+      final c = await _take();
+      try {
+        final r = await f(c);
+        _give(c);
+        return r;
+      } on JobCancelled {
+        _give(c, keep: false);
+        rethrow;
+      } on TlsDataException {
+        _give(c, keep: false);
+        for (final i in _idle) {
+          i.destroy();
+        }
+        _idle.clear();
+        _noTls();
+      } on RemoteException {
+        _give(c);
+        rethrow;
+      } catch (e) {
+        _give(c, keep: false);
+        if (attempt >= 1) rethrow;
+      }
+    }
   }
 
   @override
@@ -754,14 +914,42 @@ class FtpVfs extends Vfs {
       _run(true, (c) => c.retr(server(e.path), localPath, onBytes, cancelled));
 
   @override
-  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled) =>
-      _run(true, (c) => c.stor(server(join(dir, name)), localPath, onBytes, cancelled));
+  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled) => _run(true, (c) async {
+        final p = server(join(dir, name));
+        await c.stor(p, localPath, onBytes, cancelled);
+        // Keep the original date, so the next copy can tell nothing changed.
+        try {
+          await c.setTime(p, File(localPath).lastModifiedSync());
+        } catch (_) {}
+      });
+
+  @override
+  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, bool Function() cancelled) =>
+      _run(true, (c) async {
+        final p = server(join(dir, name));
+        await c.stor(p, localPath, onBytes, cancelled);
+        await c.setTime(p, time);
+      });
+
+  FtpClient? get _any => _browse ?? (_idle.isEmpty ? null : _idle.first);
+
+  @override
+  List<String> get hashes => _any?.hashes ?? const [];
+
+  @override
+  bool get keepsTime => _any?.mfmt ?? false;
+
+  @override
+  Future<String?> hash(Entry e, String algo) => _run(false, (c) => c.hash(server(e.path), algo));
 
   @override
   void close() {
     _browse?.quit();
-    _xfer?.quit();
-    _browse = _xfer = null;
+    for (final c in _idle) {
+      c.quit();
+    }
+    _idle.clear();
+    _browse = null;
   }
 }
 

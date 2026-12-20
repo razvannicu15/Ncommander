@@ -114,6 +114,29 @@ void serverTests(Conn conn) {
     expect(await v.find(conn.root, 'c.txt'), isNull);
   }, skip: skip);
 
+  test('many files in parallel; a second copy skips the identical ones', () async {
+    final src = Directory('${tmp.path}/multe')..createSync();
+    for (var i = 0; i < 24; i++) {
+      File('${src.path}/f$i.txt').writeAsStringSync('fișier $i ' * (i + 1));
+    }
+    const same = ConflictAnswer(ConflictAction.skipSame, forAll: true);
+    final first = Job(JobKind.copy, [src.path], target: conn.root)..policy = same;
+    await ops().run(first);
+    expect(first.errors, isEmpty);
+    final dir = (await v.list(conn.root)).firstWhere((e) => e.name == 'multe');
+    expect((await v.list(dir.path)).length, 24);
+
+    // Change one file: only that one is copied again.
+    File('${src.path}/f3.txt').writeAsStringSync('alt conținut, altă mărime');
+    final again = Job(JobKind.copy, [src.path], target: conn.root)..policy = same;
+    await FileOps((_) async => fail('should not ask')).run(again);
+    expect(again.errors, isEmpty);
+    expect(again.skipped, 23);
+    expect((await v.find(dir.path, 'f3.txt'))?.size, File('${src.path}/f3.txt').lengthSync());
+    // ignore: avoid_print
+    print('FTP ${conn.host}:${conn.port} hashes=${v.hashes} keepsTime=${v.keepsTime}');
+    await ops().run(Job(JobKind.delete, [dir.path], items: [dir]));
+  }, skip: skip);
 }
 
 void parserTests() {

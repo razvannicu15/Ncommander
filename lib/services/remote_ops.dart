@@ -8,6 +8,7 @@ import '../core/i18n.dart';
 import '../models/entry.dart';
 import 'fs.dart';
 import 'vfs.dart';
+import 'vfs_ftp.dart';
 import 'vfs_zip.dart';
 
 /// Copy / move / delete when at least one side is FTP or a cloud drive.
@@ -91,13 +92,43 @@ class RemoteOps {
     job.ping(force: true);
     if (dstV == null) await Directory(target).create(recursive: true);
 
-    for (final e in items) {
-      job.check();
-      // Same folder: a move does nothing, a copy gets a new name below.
-      if (parentOf(e.path) == target && move) continue;
-      await _item(e, target, move);
-    }
+    // Same folder: a move does nothing, a copy gets a new name below.
+    await _items([for (final e in items) if (!(parentOf(e.path) == target && move)) e], target, move);
   }
+
+  /// Files of one folder, several at once when an FTP server is involved
+  /// (each FTP file costs round trips; in parallel the line stays busy).
+  /// Folders go one after another.
+  Future<bool> _items(List<Entry> list, String dstDir, bool move) async {
+    var ok = true;
+    final files = list.where((e) => !e.isDir).toList();
+    final ftp = vfsFor(dstDir) is FtpVfs || (files.isNotEmpty && vfsFor(files.first.path) is FtpVfs);
+    final par = ftp && files.length > 1 ? 3 : 1;
+    final it = files.iterator;
+    Future<void> worker() async {
+      while (it.moveNext()) {
+        final e = it.current;
+        job.check();
+        ok = await _item(e, dstDir, move) && ok;
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < par; i++) worker()]);
+    for (final d in list.where((e) => e.isDir)) {
+      job.check();
+      ok = await _item(d, dstDir, move) && ok;
+    }
+    return ok;
+  }
+
+  /// What a remote folder holds, listed once per job (looking each file up
+  /// with its own listing made copying many files slow).
+  final _lists = <String, Future<Map<String, Entry>>>{};
+  Future<Map<String, Entry>> _index(Vfs v, String dir) =>
+      _lists[dir] ??= v.list(dir).then((l) => {for (final e in l) e.name: e}).catchError((Object e) {
+        _lists.remove(dir);
+        throw e;
+      });
 
   Future<void> _count(Entry e) async {
     final v = vfsFor(e.path);
@@ -141,7 +172,7 @@ class RemoteOps {
           }
           await Directory(newDir).create(recursive: true);
         } else {
-          final existing = parentOf(src.path) == dstDir ? null : await dstV.find(dstDir, src.name);
+          final existing = parentOf(src.path) == dstDir ? null : (await _index(dstV, dstDir))[src.name];
           if (existing != null && existing.isDir) {
             newDir = existing.path;
           } else {
@@ -165,9 +196,7 @@ class RemoteOps {
         job.errors.add('${src.name}: ${remoteError(err)}');
         return false;
       }
-      for (final c in kids) {
-        ok = await _item(c, newDir, move) && ok;
-      }
+      ok = await _items(kids, newDir, move);
       if (move && ok) {
         try {
           if (srcV != null) {
@@ -198,7 +227,7 @@ class RemoteOps {
         existsLocal = t != FileSystemEntityType.notFound;
         if (existsLocal) existing = _localEntry(join(dstDir, name));
       } else {
-        existing = await dstV.find(dstDir, name);
+        existing = (await _index(dstV, dstDir))[name];
       }
     } catch (err) {
       job.errors.add('$name: ${remoteError(err)}');
@@ -210,10 +239,12 @@ class RemoteOps {
           ? ConflictAction.rename
           : await ask(ConflictInfo(name,
               srcSize: src.size, srcTime: src.modified, dstSize: existing?.isDir == true ? null : existing?.size, dstTime: existing?.modified, dstIsDir: existing?.isDir ?? false,
-              // From inside a zip to this device: unpacking one file is cheap, compare contents.
-              same: srcV is ZipVfs && dstV == null ? () => _sameAsZipped(srcV, src, join(dstDir, name)) : null));
+              // Copies made here keep the original date: then size + date is reliable.
+              strictTime: dstV == null || dstV.keepsTime,
+              same: existing?.isDir == true ? null : () => sameFile(srcV, src, dstV, existing, join(dstDir, name))));
       switch (action) {
         case ConflictAction.cancel:
+          job.cancelled = true;
           throw JobCancelled();
         case ConflictAction.skip:
           job.doneBytes += src.size * factor;
@@ -248,7 +279,7 @@ class RemoteOps {
     final before = job.doneBytes;
     try {
       if (srcV == null && dstV != null) {
-        await dstV.upload(src.path, dstDir, name, _bytes, _cancelled);
+        await dstV.uploadTimed(src.path, dstDir, name, src.modified, _bytes, _cancelled);
       } else if (srcV != null && dstV == null) {
         final dst = join(dstDir, name);
         final part = '$dst.ncpart';
@@ -264,7 +295,7 @@ class RemoteOps {
         tmp = await _tempFile(name);
         await srcV.download(src, tmp, _bytes, _cancelled);
         job.check();
-        await dstV.upload(tmp, dstDir, name, _bytes, _cancelled);
+        await dstV.uploadTimed(tmp, dstDir, name, src.modified, _bytes, _cancelled);
       }
       job.doneFiles++;
       if (move) {
@@ -356,14 +387,46 @@ bool transientError(Object e) {
       t.contains('network') || t.contains('închis conexiunea') || t.contains('closed the connection') || t.contains('421') || t.contains('425') || t.contains('426');
 }
 
-Future<bool> _sameAsZipped(Vfs zip, Entry src, String local) async {
-  final tmp = await _tempFile(src.name);
-  try {
-    await zip.download(src, tmp, (_) {}, () => false);
-    return await sameContent(tmp, local);
-  } finally {
-    try {
-      File(tmp).deleteSync();
-    } catch (_) {}
+/// Same contents? Uses checksums: the one stored in a zip, the one an FTP
+/// server computes (HASH / XCRC / XMD5 / XSHA), or one computed here for
+/// files on this device. Null when there's no way without downloading.
+Future<bool?> sameFile(Vfs? srcV, Entry src, Vfs? dstV, Entry? dst, String dstLocal) async {
+  if (src.isDir || (dst?.isDir ?? false)) return null;
+  if (srcV == null && dstV == null) return sameContent(src.path, dstLocal);
+  final remotes = [if (srcV != null && srcV is! ZipVfs) srcV, if (dstV != null && dstV is! ZipVfs) dstV];
+  var algos = const ['crc32', 'sha256', 'sha1', 'md5'];
+  for (final r in remotes) {
+    final h = r.hashes;
+    algos = [for (final a in algos) if (h.contains(a)) a];
   }
+  if (algos.isEmpty) return null;
+  // Zip: CRC-32 is stored for every file, free. Otherwise the strongest one.
+  final zip = srcV is ZipVfs || dstV is ZipVfs;
+  final algo = zip && algos.contains('crc32')
+      ? 'crc32'
+      : [for (final a in const ['sha256', 'sha1', 'md5', 'crc32']) if (algos.contains(a)) a].first;
+  final a = await _fingerprint(srcV, src, src.path, algo);
+  if (a == null) return null;
+  final b = await _fingerprint(dstV, dst, dstLocal, algo);
+  if (b == null) return null;
+  return a == b;
+}
+
+Future<String?> _fingerprint(Vfs? v, Entry? e, String local, String algo) async {
+  if (v == null) return localHash(local, algo);
+  if (e == null) return null;
+  if (v.hashes.contains(algo)) return v.hash(e, algo);
+  if (v is ZipVfs) {
+    // Unpacking one file from a local zip is quick.
+    final tmp = await _tempFile(e.name);
+    try {
+      await v.download(e, tmp, (_) {}, () => false);
+      return await localHash(tmp, algo);
+    } finally {
+      try {
+        File(tmp).deleteSync();
+      } catch (_) {}
+    }
+  }
+  return null;
 }

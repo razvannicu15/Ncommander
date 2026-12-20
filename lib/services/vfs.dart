@@ -41,6 +41,20 @@ abstract class Vfs {
   /// Uploads a local file into [dir] as [name], replacing an existing one.
   Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled);
 
+  /// Upload that also keeps [time] as the file's date, where the service can.
+  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, bool Function() cancelled) =>
+      upload(localPath, dir, name, onBytes, cancelled);
+
+  /// Checksums the service computes itself ("sha256", "sha1", "md5", "crc32"),
+  /// so a file can be compared without downloading it.
+  List<String> get hashes => const [];
+
+  /// Lowercase hex checksum of [e], or null.
+  Future<String?> hash(Entry e, String algo) async => null;
+
+  /// Uploaded files keep their original date (so size + date means same file).
+  bool get keepsTime => false;
+
   /// [total, free] bytes, when the service tells.
   Future<(int, int)?> space() async => null;
 

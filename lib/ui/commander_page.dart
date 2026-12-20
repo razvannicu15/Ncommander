@@ -8,6 +8,7 @@ import '../core/file_types.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/platform.dart';
+import '../core/text_encoding.dart';
 import '../models/entry.dart';
 import '../models/panel.dart';
 import '../services/fs.dart';
@@ -21,8 +22,10 @@ import 'drawer.dart';
 import 'editor_page.dart';
 import 'multi_rename_page.dart';
 import 'quick_view_page.dart';
+import 'viewers.dart' show isCodeOrText;
 import 'image_page.dart';
 import 'jobs.dart';
+import 'lister_page.dart';
 import 'panel_view.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -160,7 +163,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       final imgs = cur.entries.where((x) => !x.isDir && x.kind == Kind.image && x.ext != 'svg').toList();
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ImagePage(images: imgs, start: imgs.indexOf(e)))));
     } else if (isTextKind(k)) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: EditorPage(path: e.path))));
+      await _viewFile(e.path, e);
     } else {
       final ok = await Native.open(e.path, k.mimeFor(e.name));
       if (!ok && mounted) await _noApp(e);
@@ -233,7 +236,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     } else if (k == Kind.image && extOf(name) != 'svg') {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ImagePage(images: [local], start: 0))));
     } else if (isTextKind(k)) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: EditorPage(path: path))));
+      await _viewFile(path, e);
     } else {
       final ok = await Native.open(path, k.mimeFor(name));
       if (!ok && mounted) await _noApp(local);
@@ -254,7 +257,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     );
     if (!mounted) return;
     if (r == 'text') {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: EditorPage(path: e.path))));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ListerPage(path: e.path))));
     } else if (r == 'any') {
       await Native.open(e.path, '*/*', chooser: true);
     }
@@ -615,7 +618,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
 
     final actions = <Widget>[
       if (has && !Platform.isWindows) tile('share', Icons.share_outlined, tr('Distribuie', 'Share')),
-      if (single != null && !single.isDir && canQuickView(single.name)) tile('quick', Icons.preview_outlined, tr('Previzualizare', 'Preview')),
+      if (single != null && !single.isDir) tile('quick', Icons.preview_outlined, tr('Vizualizare', 'View')),
+      if (single != null && !single.isDir) tile('editf', Icons.edit_note_rounded, tr('Editare', 'Edit')),
       if (single != null && !single.isDir) tile('with', Icons.open_in_new_rounded, tr('Deschide cu', 'Open with')),
       if (has && !cur.remote) tile('zip', Icons.folder_zip_outlined, tr('Arhivează (ZIP)', 'Pack (ZIP)')),
       if (has) tile('props', Icons.info_outline_rounded, tr('Proprietăți', 'Properties')),
@@ -670,6 +674,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         }
       case 'quick':
         await quickView(single!);
+      case 'editf':
+        await _editEntry(single);
       case 'props':
         await showProperties(context, items);
       case 'path':
@@ -749,8 +755,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
       items: [
         if (single != null) item('open', Icons.open_in_new_rounded, tr('Deschide', 'Open'), 'Enter'),
-        if (single != null && !single.isDir && canQuickView(single.name)) item('view', Icons.preview_outlined, tr('Previzualizare', 'Preview'), 'F3'),
-        if (single != null && !single.isDir && isTextKind(single.kind)) item('edit', Icons.edit_note_rounded, tr('Editare', 'Edit'), 'F4'),
+        if (single != null && !single.isDir) item('view', Icons.preview_outlined, tr('Vizualizare', 'View'), 'F3'),
+        if (single != null && !single.isDir) item('edit', Icons.edit_note_rounded, tr('Editare', 'Edit'), 'F4'),
         if (single != null && !single.isDir) item('with', Icons.apps_rounded, tr('Deschide cu…', 'Open with…')),
         const PopupMenuDivider(),
         item('copy', Icons.file_copy_outlined, tr('Copiere', 'Copy'), 'F5'),
@@ -771,7 +777,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       case 'view':
         await quickView(single!);
       case 'edit':
-        _edit();
+        await _editEntry(single);
       case 'with':
         await (isRemote(single!.path) ? _openRemote(single, chooser: true) : Native.open(single.path, single.kind.mimeFor(single.name), chooser: true));
       case 'copy':
@@ -872,24 +878,83 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (cur.cursorOnParent) return cur.up();
     final e = cur.cursorEntry;
     if (e == null) return;
-    if (!e.isDir && canQuickView(e.name)) return quickView(e);
+    if (!e.isDir) return quickView(e);
     await open(e);
   }
 
+  /// F3, Total Commander style: every file opens. Documents, media, fonts
+  /// and code get their own viewer; everything else (txt, log, ini, csv,
+  /// files without extension, binaries) goes to the Lister.
   Future<void> quickView(Entry e) async {
+    if (e.isDir) return;
+    final k = e.kind;
+    if ((k == Kind.image && e.ext != 'svg') || (k == Kind.archive && e.ext == 'zip') || k == Kind.apk) return open(e);
     final path = isRemote(e.path) ? await _fetch(e) : e.path;
     if (path == null || !mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: quickViewFor(path))));
+    await _viewFile(path, e);
   }
 
-  void _edit() {
-    final e = cur.cursorEntry;
-    if (e == null || e.isDir) return;
-    if (isTextKind(e.kind) && !isRemote(e.path)) {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: EditorPage(path: e.path, edit: true))));
-    } else {
-      Native.open(e.path, e.kind.mimeFor(e.name));
+  Future<void> _viewFile(String path, Entry e) async {
+    // Highlighted code view for normal-size code; big files and plain text
+    // in the Lister (it reads only what's on screen, any size).
+    final rich = canQuickView(e.name) && !(isCodeOrText(e.name) && (e.kind == Kind.text || e.size > 1 << 20));
+    final nav = Navigator.of(context);
+    await nav.push(MaterialPageRoute(
+        builder: (_) => EscCloses(
+            child: rich
+                ? quickViewFor(path)
+                : ListerPage(
+                    path: path,
+                    title: e.name,
+                    onEdit: () {
+                      nav.pop();
+                      _editEntry(e, local: path);
+                    },
+                  ))));
+  }
+
+  void _edit() => _editEntry(cur.cursorEntry);
+
+  /// F4: the built-in editor for any text file, also on FTP / cloud (edited
+  /// as a copy and uploaded back on every save). Binary files show in hex.
+  Future<void> _editEntry(Entry? e, {String? local}) async {
+    if (e == null || e.isDir || isNetList(e.path)) return;
+    const max = 8 << 20;
+    if (e.size > max) {
+      toast(context, tr('Prea mare pentru editor (${fmtSize(e.size)}) — F3 îl arată oricât de mare', 'Too large for the editor (${fmtSize(e.size)}) — F3 shows any size'),
+          icon: Icons.info_outline);
+      return;
     }
+    final remote = isRemote(e.path);
+    final path = local ?? (remote ? await _fetch(e) : e.path);
+    if (path == null || !mounted) return;
+    var head = <int>[];
+    try {
+      final r = await File(path).open();
+      head = await r.read(8192);
+      await r.close();
+    } catch (_) {}
+    if (!mounted) return;
+    if (looksBinary(head)) {
+      toast(context, tr('Fișier binar — îl arăt în hex', 'Binary file — shown in hex'), icon: Icons.memory);
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ListerPage(path: path, title: e.name))));
+      return;
+    }
+    final v = remote ? vfsFor(e.path) : null;
+    final p = cur;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => EscCloses(
+            child: EditorPage(
+                path: path,
+                edit: true,
+                title: e.name,
+                onSaved: v == null
+                    ? null
+                    : () async {
+                        await v.uploadTimed(path, parentOf(e.path), e.name, DateTime.now(), (_) {}, () => false);
+                        p.load(quiet: true);
+                      }))));
+    if (!remote) p.load(keepSelection: true, quiet: true);
   }
 
   Widget _tool(ColorScheme cs, IconData icon, String tip, VoidCallback onTap, {int badge = 0}) => Tooltip(
