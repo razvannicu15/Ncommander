@@ -79,7 +79,9 @@ class _EditorPageState extends State<EditorPage> {
       final bytes = await f.readAsBytes();
       // Same encoding and line endings on save as the file had (UTF-8,
       // Windows-1250, UTF-16; CR LF from Windows stays CR LF).
-      (_enc, _bom) = sniffEncoding(bytes.length > 65536 ? bytes.sublist(0, 65536) : bytes);
+      final sniff = sniffEncoding(bytes.length > 65536 ? bytes.sublist(0, 65536) : bytes);
+      _enc = sniff.$1;
+      _bom = sniff.$2;
       if (_enc == TextEnc.utf8 && _bom == 0 && !_validFull(bytes)) _enc = TextEnc.cp1250;
       var text = decodeBytes(bytes.sublist(_bom), _enc);
       _crlf = text.contains('\r\n');

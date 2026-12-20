@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -55,8 +54,8 @@ class _ListerPageState extends State<ListerPage> {
   bool _logColors = false;
   double _font = 13;
 
-  final _cache = LinkedHashMap<int, String>();
-  final _hexCache = LinkedHashMap<int, Uint8List>();
+  final _cache = <int, String>{};
+  final _hexCache = <int, Uint8List>{};
 
   final _v = ScrollController();
   final _h = ScrollController();
@@ -108,7 +107,9 @@ class _ListerPageState extends State<ListerPage> {
       _size = await _raf!.length();
       final head = _read(0, math.min(_size, 65536));
       _hex = looksBinary(head);
-      (_enc, _bom) = sniffEncoding(head);
+      final sniff = sniffEncoding(head);
+      _enc = sniff.$1;
+      _bom = sniff.$2;
       final ext = extOf(nameOf(widget.path));
       _logColors = ext == 'log' || nameOf(widget.path).toLowerCase().contains('log');
       _reindex();
