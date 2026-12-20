@@ -87,6 +87,20 @@ class _ListerPageState extends State<ListerPage> {
   }
 
   @override
+  void didUpdateWidget(ListerPage old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) {
+      _watch?.cancel();
+      _stopIndex();
+      _raf?.closeSync();
+      _raf = null;
+      _error = null;
+      _hexCache.clear();
+      _open();
+    }
+  }
+
+  @override
   void dispose() {
     _watch?.cancel();
     _stopIndex();
@@ -490,7 +504,7 @@ class _ListerPageState extends State<ListerPage> {
     final head = s.length > 160 ? s.substring(0, 160) : s;
     if (_err.hasMatch(head)) return cs.error;
     if (_warn.hasMatch(head)) return Colors.orange.shade700;
-    if (_dbg.hasMatch(head)) return cs.onSurfaceVariant.withValues(alpha: 0.75);
+    if (_dbg.hasMatch(head)) return cs.onSurfaceVariant.withValues(alpha: 0.7);
     return null;
   }
 
@@ -529,7 +543,7 @@ class _ListerPageState extends State<ListerPage> {
       _gutter(i, gw, cs),
       const SizedBox(width: 8),
       Expanded(
-        child: Text.rich(_spans(s, _levelColor(s, cs), cs, current),
+        child: Text.rich(_spans(s, _levelColor(s, cs) ?? cs.onSurface, cs, current),
             style: _mono, softWrap: wrap, maxLines: wrap ? null : 1, overflow: TextOverflow.clip),
       ),
     ]);
@@ -700,6 +714,7 @@ class _ListerPageState extends State<ListerPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = !_hex;
+    final wide = MediaQuery.sizeOf(context).width >= 600;
     return Focus(
       focusNode: _focus,
       autofocus: true,
@@ -721,7 +736,7 @@ class _ListerPageState extends State<ListerPage> {
                 onSelectionChanged: (s) => _setHex(s.first),
               ),
             ),
-            if (text)
+            if (text && wide)
               IconButton(
                 tooltip: tr('Încadrare rânduri (W)', 'Word wrap (W)'),
                 isSelected: _wrap,
@@ -748,6 +763,8 @@ class _ListerPageState extends State<ListerPage> {
                     _toEnd();
                   case 'log':
                     setState(() => _logColors = !_logColors);
+                  case 'wrap':
+                    _setWrap(!_wrap);
                   case 'big':
                     setState(() => _font = math.min(24, _font + 1));
                   case 'small':
@@ -764,6 +781,7 @@ class _ListerPageState extends State<ListerPage> {
                 PopupMenuItem(value: 'end', child: Text(tr('Sfârșit (End)', 'End (End)'))),
                 if (widget.onEdit != null) PopupMenuItem(value: 'edit', child: Text(tr('Editează (F4)', 'Edit (F4)'))),
                 const PopupMenuDivider(),
+                if (text && !wide) CheckedPopupMenuItem(value: 'wrap', checked: _wrap, child: Text(tr('Încadrare rânduri (W)', 'Word wrap (W)'))),
                 if (text)
                   CheckedPopupMenuItem(value: 'log', checked: _logColors, child: Text(tr('Culori pentru log (ERROR, WARN)', 'Log colours (ERROR, WARN)'))),
                 PopupMenuItem(value: 'big', child: Text(tr('Text mai mare (Ctrl +)', 'Larger text (Ctrl +)'))),

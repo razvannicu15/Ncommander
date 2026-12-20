@@ -219,16 +219,16 @@ void main() {
     ].join('\n'));
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() async {
-      await t.pumpWidget(app(ListerPage(path: log.path), Brightness.dark));
+      await t.pumpWidget(app(ListerPage(key: const ValueKey('log'), path: log.path), Brightness.dark));
       await Future.delayed(const Duration(milliseconds: 800));
     });
     await t.pump(const Duration(milliseconds: 300));
     await shot(t, '11b_lister_log_dark');
     await t.runAsync(() async {
-      await t.pumpWidget(app(ListerPage(path: '$home/Download/NetScan-android.apk'), Brightness.light));
+      await t.pumpWidget(app(ListerPage(key: const ValueKey('apk'), path: '$home/Download/NetScan-android.apk'), Brightness.light));
       await Future.delayed(const Duration(milliseconds: 800));
     });
-    await t.pump(const Duration(milliseconds: 300));
+    await t.pumpAndSettle();
     await shot(t, '11c_lister_hex');
 
     // Properties of a selection (folder size measured in the background).
