@@ -105,8 +105,13 @@ jobs:
         run: |
           BUILD=$((100 + GITHUB_RUN_NUMBER))
           BUILT=$(TZ=Europe/Bucharest date +'%d.%m %H:%M')
-          flutter build apk --release --target-platform android-arm64 --build-number=$BUILD --build-name=0.1.$BUILD \
-            --dart-define=BUILD=$BUILD --dart-define="BUILT=$BUILT"
+          # Maven sometimes answers 429 (too many requests): wait and try again.
+          for try in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64 --build-number=$BUILD --build-name=0.1.$BUILD \
+              --dart-define=BUILD=$BUILD --dart-define="BUILT=$BUILT" && break
+            [ $try = 3 ] && exit 1
+            sleep 60
+          done
           cp build/app/outputs/flutter-apk/app-release.apk Ncommander-android.apk
 
       - name: Publish release
