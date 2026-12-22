@@ -1371,6 +1371,14 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         : (active == 0 ? Icons.south_rounded : Icons.north_rounded);
     // Short screens (phone in landscape): icons only.
     final labels = MediaQuery.sizeOf(context).height >= 500;
+    final items = <_BarButton>[
+      _BarButton(icon: Icons.file_copy_outlined, label: tr('Copiază', 'Copy'), arrow: dir, enabled: has, onTap: () => copyMove(false)),
+      _BarButton(icon: Icons.drive_file_move_outline, label: tr('Mută', 'Move'), arrow: dir, enabled: has, onTap: () => copyMove(true)),
+      _BarButton(icon: Icons.drive_file_rename_outline, label: tr('Redenumește', 'Rename'), enabled: has, onTap: rename),
+      _BarButton(icon: Icons.create_new_folder_outlined, label: tr('Nou', 'New'), enabled: true, onTap: createNew),
+      _BarButton(icon: Icons.delete_outline, label: tr('Șterge', 'Delete'), enabled: has, onTap: delete, danger: true),
+      _BarButton(icon: Icons.more_horiz_rounded, label: tr('Mai mult', 'More'), enabled: true, onTap: more, badge: has ? n : null),
+    ];
     return Container(
       decoration: BoxDecoration(
         color: cs.surfaceContainer,
@@ -1378,66 +1386,80 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: labels ? 62 : 48,
-          child: Row(children: [
-            _BarButton(icon: Icons.file_copy_outlined, label: tr('Copiere', 'Copy'), arrow: dir, labels: labels, enabled: has, onTap: () => copyMove(false)),
-            _BarButton(icon: Icons.drive_file_move_outline, label: tr('Mutare', 'Move'), arrow: dir, labels: labels, enabled: has, onTap: () => copyMove(true)),
-            _BarButton(icon: Icons.drive_file_rename_outline, label: tr('Redenumire', 'Rename'), labels: labels, enabled: n >= 1, onTap: rename),
-            _BarButton(icon: Icons.create_new_folder_outlined, label: tr('Nou', 'New'), labels: labels, enabled: true, onTap: createNew),
-            _BarButton(icon: Icons.delete_outline, label: tr('Ștergere', 'Delete'), labels: labels, enabled: has, onTap: delete, danger: true),
-            _BarButton(icon: Icons.more_horiz_rounded, label: tr('Mai mult', 'More'), labels: labels, enabled: true, onTap: more, badge: has ? n : null),
-          ]),
-        ),
+        child: LayoutBuilder(builder: (context, box) {
+          final (size, widths) = barLayout(context, [for (final i in items) i.label], box.maxWidth);
+          return SizedBox(
+            height: labels ? 42 + size * 1.5 : 48,
+            child: Row(children: [
+              for (var i = 0; i < items.length; i++) SizedBox(width: widths[i], child: items[i].build(context, labels ? size : null)),
+            ]),
+          );
+        }),
       ),
     );
   }
 }
 
-class _BarButton extends StatelessWidget {
-  const _BarButton(
-      {required this.icon, required this.label, required this.enabled, required this.onTap, this.danger = false, this.badge, this.arrow, this.labels = true});
+/// Label style of the bottom bar; the size is final (phone text size included).
+TextStyle _barStyle(BuildContext context, double size) => DefaultTextStyle.of(context)
+    .style
+    .copyWith(fontSize: size, height: 1.2, letterSpacing: 0, fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.w700 : FontWeight.w500);
+
+/// One text size for all the buttons and a width for each: longer words get
+/// more room, so none has to be smaller than the others.
+(double, List<double>) barLayout(BuildContext context, List<String> labels, double width) {
+  const pad = 8.0, minW = 48.0;
+  List<double> measure(double size) => [
+        for (final l in labels)
+          (TextPainter(text: TextSpan(text: l, style: _barStyle(context, size)), textDirection: TextDirection.ltr, maxLines: 1)..layout()).width.ceilToDouble() + pad,
+      ];
+  var size = MediaQuery.textScalerOf(context).scale(12).clamp(11.0, 16.0);
+  late List<double> w;
+  while (true) {
+    w = [for (final x in measure(size)) x < minW ? minW : x];
+    if (w.fold<double>(0, (a, b) => a + b) <= width || size <= 8) break;
+    size -= 0.25;
+  }
+  final extra = (width - w.fold<double>(0, (a, b) => a + b)) / labels.length;
+  return (size, [for (final x in w) x + extra]);
+}
+
+class _BarButton {
+  const _BarButton({required this.icon, required this.label, required this.enabled, required this.onTap, this.danger = false, this.badge, this.arrow});
   final IconData icon;
+
+  /// Copy / Move: which panel they go to, next to the icon.
   final IconData? arrow;
-  final bool labels;
   final String label;
   final bool enabled;
   final VoidCallback onTap;
   final bool danger;
   final int? badge;
 
-  @override
-  Widget build(BuildContext context) {
+  /// [size]: label size, null = icon only.
+  Widget build(BuildContext context, double? size) {
     final cs = Theme.of(context).colorScheme;
-    final c = !enabled ? cs.onSurface.withValues(alpha: 0.32) : (danger ? cs.error : cs.onSurface);
-    return Expanded(
-      child: Tooltip(
-        message: label,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(14),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Badge(
-              isLabelVisible: badge != null,
-              label: Text('${badge ?? ''}'),
-              child: Icon(icon, color: c, size: 23),
-            ),
-            if (labels) ...[
-              const SizedBox(height: 4),
-              // Big phone fonts: shrink the label instead of cutting it.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(label, maxLines: 1, style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w500)),
-                    if (arrow != null) ...[const SizedBox(width: 2), Icon(arrow, size: 11, color: c)],
-                  ]),
-                ),
-              ),
-            ],
-          ]),
-        ),
+    final c = !enabled ? cs.onSurface.withValues(alpha: 0.38) : (danger ? cs.error : cs.onSurface);
+    return Tooltip(
+      message: label,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(14),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Badge(
+            isLabelVisible: badge != null,
+            label: Text('${badge ?? ''}'),
+            child: Stack(clipBehavior: Clip.none, children: [
+              Icon(icon, color: c, size: 23),
+              if (arrow != null) Positioned(right: -13, top: 5, child: Icon(arrow, size: 13, color: c)),
+            ]),
+          ),
+          if (size != null) ...[
+            const SizedBox(height: 4),
+            Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.visible, textScaler: TextScaler.noScaling, style: _barStyle(context, size)
+                .copyWith(color: c)),
+          ],
+        ]),
       ),
     );
   }

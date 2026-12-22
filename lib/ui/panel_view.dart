@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -39,6 +40,29 @@ enum PanelAction {
 /// Fixed height of a compact (single-line) row; detailed rows size themselves.
 double rowHeight(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale((store.compact ? 38.0 : 44.0) * store.fontScale * (desktop ? 0.74 : 1));
+
+TextStyle _titleStyle(BuildContext context, double size) =>
+    DefaultTextStyle.of(context).style.copyWith(fontSize: size, height: 1.15, letterSpacing: 0, fontWeight: FontWeight.w700);
+
+/// Text size (phone text size included) and lines for a panel's title.
+(double, int) _fitTitle(BuildContext context, String t, double width) {
+  final full = MediaQuery.textScalerOf(context).scale(16 * fz);
+  bool fits(double size, int lines) {
+    final tp = TextPainter(text: TextSpan(text: t, style: _titleStyle(context, size)), textDirection: TextDirection.ltr, maxLines: lines)
+      ..layout(maxWidth: math.max(0, width));
+    return !tp.didExceedMaxLines;
+  }
+
+  for (var s = full; s >= full * 0.8; s -= 0.5) {
+    if (fits(s, 1)) return (s, 1);
+  }
+  // Two lines have to fit the header's height.
+  final two = math.min(full * 0.8, desktop ? 14.0 : 17.0);
+  for (var s = two; s > 11; s -= 0.5) {
+    if (fits(s, 2)) return (s, 2);
+  }
+  return (math.min(two, 11), 2);
+}
 
 double _textW(BuildContext context, String t, double size) {
   final tp = TextPainter(
@@ -607,44 +631,55 @@ class _PanelViewState extends State<PanelView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _crumbs.hasClients) _crumbs.jumpTo(_crumbs.position.maxScrollExtent);
     });
-    return ShaderMask(
-      shaderCallback: (r) => const LinearGradient(
-        colors: [Colors.transparent, Colors.black, Colors.black],
-        stops: [0, 0.04, 1],
-      ).createShader(r),
-      blendMode: BlendMode.dstIn,
-      child: ListView.builder(
-        controller: _crumbs,
-        scrollDirection: Axis.horizontal,
-        itemCount: crumbs.length,
-        itemBuilder: (_, i) {
-          final last = i == crumbs.length - 1;
-          final (label, path) = crumbs[i];
-          return Row(children: [
-            if (i > 0) Icon(Icons.chevron_right_rounded, size: 14, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: last
-                  ? null
-                  : () {
-                      widget.onActivate();
-                      final next = i + 1 < crumbs.length ? crumbs[i + 1].$1 : null;
-                      p.go(path, focus: next);
-                    },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Text(label,
-                    style: TextStyle(
-                      fontSize: (last ? 16 : 13) * fz,
-                      fontWeight: last ? FontWeight.w700 : FontWeight.w500,
-                      color: last ? (widget.active ? cs.primary : cs.onSurface.withValues(alpha: 0.6)) : cs.onSurfaceVariant.withValues(alpha: 0.8),
-                    )),
+    return LayoutBuilder(builder: (context, box) {
+      // The current folder always shows whole: smaller text first, then two
+      // lines; the start of the name used to slide out of view.
+      final room = box.maxWidth * 0.96 - 8 - (crumbs.length > 1 ? 14 : 0);
+      final (size, lines) = _fitTitle(context, crumbs.last.$1, room);
+      return ShaderMask(
+        shaderCallback: (r) => const LinearGradient(
+          colors: [Colors.transparent, Colors.black, Colors.black],
+          stops: [0, 0.04, 1],
+        ).createShader(r),
+        blendMode: BlendMode.dstIn,
+        child: ListView.builder(
+          controller: _crumbs,
+          scrollDirection: Axis.horizontal,
+          itemCount: crumbs.length,
+          itemBuilder: (_, i) {
+            final last = i == crumbs.length - 1;
+            final (label, path) = crumbs[i];
+            return Row(children: [
+              if (i > 0) Icon(Icons.chevron_right_rounded, size: 14, color: cs.onSurfaceVariant.withValues(alpha: 0.5)),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: last
+                    ? null
+                    : () {
+                        widget.onActivate();
+                        final next = i + 1 < crumbs.length ? crumbs[i + 1].$1 : null;
+                        p.go(path, focus: next);
+                      },
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: last ? 0 : 6),
+                  child: last
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: math.max(0, room)),
+                          child: Text(label,
+                              maxLines: lines,
+                              overflow: TextOverflow.ellipsis,
+                              textScaler: TextScaler.noScaling,
+                              style: _titleStyle(context, size).copyWith(color: widget.active ? cs.primary : cs.onSurface.withValues(alpha: 0.6))),
+                        )
+                      : Text(label,
+                          style: TextStyle(fontSize: 13 * fz, fontWeight: FontWeight.w500, color: cs.onSurfaceVariant.withValues(alpha: 0.8))),
+                ),
               ),
-            ),
-          ]);
-        },
-      ),
-    );
+            ]);
+          },
+        ),
+      );
+    });
   }
 
   Widget _menu(ColorScheme cs) {
@@ -1122,13 +1157,13 @@ class _PanelViewState extends State<PanelView> {
           padding: EdgeInsets.symmetric(horizontal: 14 * dz + 2, vertical: (store.compact ? 8 : 10) * dz),
           child: SizedBox(
             width: iconSize,
-            height: iconSize * 0.8,
+            height: iconSize * 0.62,
             child: Icon(Icons.subdirectory_arrow_left_rounded, size: iconSize * 0.55, color: cs.onSurfaceVariant),
           ),
         ),
         Expanded(
           child: Container(
-            height: iconSize * 0.8 + (store.compact ? 16 : 20),
+            height: iconSize * 0.62 + (store.compact ? 16 : 20) * dz,
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5), width: 0.5))),
             child: Text('..', style: TextStyle(fontSize: 16 * s * fz, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant)),
@@ -1210,9 +1245,10 @@ class _PanelViewState extends State<PanelView> {
                   ),
                   const SizedBox(height: 3),
                   Row(children: [
-                    if (!e.isDir && !_noMeta(e)) Text(fmtSize(e.size), style: meta),
-                    const Spacer(),
+                    // Date right under the name (folders too), sizes lined up on the right.
                     if (!_noMeta(e)) Text(fmtLongDate(e.modified), style: meta),
+                    const Spacer(),
+                    if (!e.isDir && !_noMeta(e)) Text(fmtSize(e.size), style: meta),
                   ]),
                 ]),
               ),

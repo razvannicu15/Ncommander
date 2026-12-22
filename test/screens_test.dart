@@ -157,6 +157,23 @@ void main() {
     await commander(t, Brightness.dark, left: 'Download');
     await shot(t, '02_portrait_dark');
 
+    // Large bold phone text and long folder names: same label size on every
+    // button, whole titles in the headers.
+    Directory('$home/Download/dynamictkd-update-325-v1.6.99').createSync();
+    Directory('$home/Download/dynamictaekwondo.ro/dynamictkd').createSync(recursive: true);
+    File('$home/Download/dynamictaekwondo.ro/php.ini').writeAsStringSync('memory_limit = 256M');
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(boldText: true);
+    await setup(t, size: const Size(1080, 2263), dpr: 3);
+    await commander(t, Brightness.light, left: 'Download/dynamictkd-update-325-v1.6.99', right: 'Download/dynamictaekwondo.ro');
+    await shot(t, '02b_big_text');
+    await commander(t, Brightness.light, left: 'Download', right: 'Download/dynamictaekwondo.ro', select: ['concert.mp4']);
+    await shot(t, '02c_big_text_selected');
+    t.platformDispatcher.clearTextScaleFactorTestValue();
+    t.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    Directory('$home/Download/dynamictkd-update-325-v1.6.99').deleteSync();
+    Directory('$home/Download/dynamictaekwondo.ro').deleteSync(recursive: true);
+
     // Landscape: side by side.
     await setup(t, size: const Size(3088, 1440));
     await commander(t, Brightness.light, left: 'Download', select: ['NetScan-android.apk']);
