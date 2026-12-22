@@ -1362,8 +1362,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       });
 
   Widget _bottomBar(ColorScheme cs) {
-    final n = cur.selected.length;
-    final has = n > 0;
+    final has = cur.hasSelection;
     final row = _sideBySide(MediaQuery.sizeOf(context));
     // Arrow shows where Copy/Move go, like TC's F5 dialog.
     final dir = row
@@ -1377,7 +1376,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       _BarButton(icon: Icons.drive_file_rename_outline, label: tr('Redenumește', 'Rename'), enabled: has, onTap: rename),
       _BarButton(icon: Icons.create_new_folder_outlined, label: tr('Nou', 'New'), enabled: true, onTap: createNew),
       _BarButton(icon: Icons.delete_outline, label: tr('Șterge', 'Delete'), enabled: has, onTap: delete, danger: true),
-      _BarButton(icon: Icons.more_horiz_rounded, label: tr('Mai mult', 'More'), enabled: true, onTap: more, badge: has ? n : null),
+      _BarButton(icon: Icons.more_horiz_rounded, label: tr('Mai mult', 'More'), enabled: true, onTap: more),
     ];
     return Container(
       decoration: BoxDecoration(
@@ -1425,7 +1424,7 @@ TextStyle _barStyle(BuildContext context, double size) => DefaultTextStyle.of(co
 }
 
 class _BarButton {
-  const _BarButton({required this.icon, required this.label, required this.enabled, required this.onTap, this.danger = false, this.badge, this.arrow});
+  const _BarButton({required this.icon, required this.label, required this.enabled, required this.onTap, this.danger = false, this.arrow});
   final IconData icon;
 
   /// Copy / Move: which panel they go to, next to the icon.
@@ -1434,7 +1433,6 @@ class _BarButton {
   final bool enabled;
   final VoidCallback onTap;
   final bool danger;
-  final int? badge;
 
   /// [size]: label size, null = icon only.
   Widget build(BuildContext context, double? size) {
@@ -1446,14 +1444,10 @@ class _BarButton {
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(14),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Badge(
-            isLabelVisible: badge != null,
-            label: Text('${badge ?? ''}'),
-            child: Stack(clipBehavior: Clip.none, children: [
-              Icon(icon, color: c, size: 23),
-              if (arrow != null) Positioned(right: -13, top: 5, child: Icon(arrow, size: 13, color: c)),
-            ]),
-          ),
+          Stack(clipBehavior: Clip.none, children: [
+            Icon(icon, color: c, size: 23),
+            if (arrow != null) Positioned(right: -13, top: 5, child: Icon(arrow, size: 13, color: c)),
+          ]),
           if (size != null) ...[
             const SizedBox(height: 4),
             Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.visible, textScaler: TextScaler.noScaling, style: _barStyle(context, size)
