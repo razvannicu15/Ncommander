@@ -1370,14 +1370,44 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         : (active == 0 ? Icons.south_rounded : Icons.north_rounded);
     // Short screens (phone in landscape): icons only.
     final labels = MediaQuery.sizeOf(context).height >= 500;
-    final items = <_BarButton>[
-      _BarButton(icon: Icons.file_copy_outlined, label: tr('Copiază', 'Copy'), arrow: dir, enabled: has, onTap: () => copyMove(false)),
-      _BarButton(icon: Icons.drive_file_move_outline, label: tr('Mută', 'Move'), arrow: dir, enabled: has, onTap: () => copyMove(true)),
-      _BarButton(icon: Icons.drive_file_rename_outline, label: tr('Redenumește', 'Rename'), enabled: has, onTap: rename),
+    final p = cur;
+    final marked = store.isBookmarked(p.path);
+    // With a selection: file actions. Without: folder actions, instead of a
+    // row of greyed out buttons. New and More keep their places.
+    final files = <_BarButton>[
+      _BarButton(icon: Icons.file_copy_outlined, label: tr('Copiază', 'Copy'), arrow: dir, enabled: true, onTap: () => copyMove(false)),
+      _BarButton(icon: Icons.drive_file_move_outline, label: tr('Mută', 'Move'), arrow: dir, enabled: true, onTap: () => copyMove(true)),
+      _BarButton(icon: Icons.drive_file_rename_outline, label: tr('Redenumește', 'Rename'), enabled: true, onTap: rename),
       _BarButton(icon: Icons.create_new_folder_outlined, label: tr('Nou', 'New'), enabled: true, onTap: createNew),
-      _BarButton(icon: Icons.delete_outline, label: tr('Șterge', 'Delete'), enabled: has, onTap: delete, danger: true),
+      _BarButton(icon: Icons.delete_outline, label: tr('Șterge', 'Delete'), enabled: true, onTap: delete, danger: true),
       _BarButton(icon: Icons.more_horiz_rounded, label: tr('Mai mult', 'More'), enabled: true, onTap: more),
     ];
+    final folder = <_BarButton>[
+      // Searching inside FTP / cloud isn't possible; bookmark that folder instead.
+      if (p.remote)
+        _BarButton(
+            icon: marked ? Icons.star_rounded : Icons.star_outline_rounded,
+            label: tr('Favorit', 'Favorite'),
+            enabled: !p.inZip && !isNetList(p.path),
+            onTap: () => panelAction(p, PanelAction.bookmark))
+      else
+        _BarButton(icon: Icons.search_rounded, label: tr('Caută', 'Search'), enabled: true, onTap: () => panelAction(p, PanelAction.search)),
+      _BarButton(
+          icon: Icons.select_all_rounded,
+          label: tr('Alege tot', 'All'),
+          tip: tr('Selectează tot', 'Select all'),
+          enabled: p.entries.isNotEmpty && !isNetList(p.path),
+          onTap: () => panelAction(p, PanelAction.selectAll)),
+      _BarButton(icon: Icons.refresh_rounded, label: tr('Reîncarcă', 'Refresh'), enabled: true, onTap: () => panelAction(p, PanelAction.refresh)),
+      files[3],
+      _BarButton(
+          icon: p.filtering ? Icons.filter_alt_off_outlined : Icons.filter_alt_outlined,
+          label: tr('Filtru', 'Filter'),
+          enabled: true,
+          onTap: () => panelAction(p, PanelAction.filter)),
+      files[5],
+    ];
+    final items = has ? files : folder;
     return Container(
       decoration: BoxDecoration(
         color: cs.surfaceContainer,
@@ -1386,7 +1416,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       child: SafeArea(
         top: false,
         child: LayoutBuilder(builder: (context, box) {
-          final (size, widths) = barLayout(context, [for (final i in items) i.label], box.maxWidth);
+          // Same text size in both states, so nothing jumps when selecting.
+          final other = barLayout(context, [for (final i in has ? folder : files) i.label], box.maxWidth).$1;
+          final (size, widths) = barLayout(context, [for (final i in items) i.label], box.maxWidth, max: other);
           return SizedBox(
             height: labels ? 42 + size * 1.5 : 48,
             child: Row(children: [
@@ -1406,13 +1438,14 @@ TextStyle _barStyle(BuildContext context, double size) => DefaultTextStyle.of(co
 
 /// One text size for all the buttons and a width for each: longer words get
 /// more room, so none has to be smaller than the others.
-(double, List<double>) barLayout(BuildContext context, List<String> labels, double width) {
+(double, List<double>) barLayout(BuildContext context, List<String> labels, double width, {double max = 16}) {
   const pad = 8.0, minW = 48.0;
   List<double> measure(double size) => [
         for (final l in labels)
           (TextPainter(text: TextSpan(text: l, style: _barStyle(context, size)), textDirection: TextDirection.ltr, maxLines: 1)..layout()).width.ceilToDouble() + pad,
       ];
   var size = MediaQuery.textScalerOf(context).scale(12).clamp(11.0, 16.0);
+  if (size > max) size = max;
   late List<double> w;
   while (true) {
     w = [for (final x in measure(size)) x < minW ? minW : x];
@@ -1424,8 +1457,11 @@ TextStyle _barStyle(BuildContext context, double size) => DefaultTextStyle.of(co
 }
 
 class _BarButton {
-  const _BarButton({required this.icon, required this.label, required this.enabled, required this.onTap, this.danger = false, this.arrow});
+  const _BarButton({required this.icon, required this.label, required this.enabled, required this.onTap, this.danger = false, this.arrow, this.tip});
   final IconData icon;
+
+  /// Longer text for the tooltip and screen readers.
+  final String? tip;
 
   /// Copy / Move: which panel they go to, next to the icon.
   final IconData? arrow;
@@ -1439,7 +1475,7 @@ class _BarButton {
     final cs = Theme.of(context).colorScheme;
     final c = !enabled ? cs.onSurface.withValues(alpha: 0.38) : (danger ? cs.error : cs.onSurface);
     return Tooltip(
-      message: label,
+      message: tip ?? label,
       child: InkWell(
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(14),

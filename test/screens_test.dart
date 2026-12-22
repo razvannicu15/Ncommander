@@ -167,6 +167,13 @@ void main() {
     await setup(t, size: const Size(1080, 2263), dpr: 3);
     await commander(t, Brightness.light, left: 'Download/dynamictkd-update-325-v1.6.99', right: 'Download/dynamictaekwondo.ro');
     await shot(t, '02b_big_text');
+    // The bar follows the selection: folder actions <-> file actions.
+    expect(find.text('Copiază'), findsNothing);
+    await commander(t, Brightness.light, left: 'Download', right: 'Download/dynamictaekwondo.ro');
+    await t.tap(find.text('Alege tot'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Copiază'), findsOneWidget);
+    expect(find.text('Alege tot'), findsNothing);
     await commander(t, Brightness.light, left: 'Download', right: 'Download/dynamictaekwondo.ro', select: ['concert.mp4']);
     await shot(t, '02c_big_text_selected');
     t.platformDispatcher.clearTextScaleFactorTestValue();
