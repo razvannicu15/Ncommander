@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../core/themes.dart';
+import 'desk.dart';
+import '../core/platform.dart';
 
 /// A miniature commander drawn in [scheme]: header, two panels with rows,
 /// bottom bar. Tapping picks the theme.
 class ThemePreview extends StatelessWidget {
-  const ThemePreview({super.key, required this.scheme, required this.name, required this.selected, required this.onTap});
+  const ThemePreview({super.key, required this.scheme, required this.name, required this.selected, required this.onTap, this.desk});
+
+  /// Desktop panel colours of the theme.
+  final DeskColors? desk;
   final ColorScheme scheme;
   final String name;
   final bool selected;
@@ -44,7 +49,7 @@ class ThemePreview extends StatelessWidget {
             Container(
               height: 13,
               decoration: BoxDecoration(
-                color: active ? activeHeader(cs) : cs.surfaceContainerLow,
+                color: desk != null ? (active ? desk!.pathOn : desk!.pathOff) : (active ? activeHeader(cs) : cs.surfaceContainerLow),
                 border: Border(bottom: BorderSide(color: active ? cs.primary : cs.outlineVariant, width: active ? 1.4 : 0.6)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -52,13 +57,13 @@ class ThemePreview extends StatelessWidget {
               child: Container(width: 26, height: 3, decoration: BoxDecoration(color: (active ? cs.primary : cs.onSurfaceVariant).withValues(alpha: active ? 0.9 : 0.6), borderRadius: BorderRadius.circular(2))),
             ),
             Opacity(
-              opacity: active ? 1 : 0.62,
+              opacity: active || desk != null ? 1 : 0.62,
               child: Column(children: [for (var i = 0; i < rows.length; i++) ...[rows[i], if (i < rows.length - 1) line()]]),
             ),
           ]),
         );
 
-    final folder = cs.primary;
+    final folder = desk != null ? const Color(0xFFE5A823) : cs.primary;
     return GestureDetector(
       onTap: onTap,
       child: Column(children: [
@@ -68,13 +73,13 @@ class ThemePreview extends StatelessWidget {
           height: h,
           padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(deskR(18)),
             border: Border.all(color: selected ? outer.primary : outer.outlineVariant.withValues(alpha: 0.6), width: selected ? 2.5 : 1),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(desktop ? 0 : 14),
             child: Container(
-              color: cs.surface,
+              color: desk?.list ?? cs.surface,
               child: Stack(children: [
                 Column(children: [
                   panel(active: true, rows: [

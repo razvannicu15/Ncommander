@@ -8,6 +8,8 @@ import '../models/entry.dart';
 import '../models/panel.dart';
 import '../services/fs.dart';
 import 'widgets.dart';
+import 'desk.dart';
+import '../core/platform.dart';
 
 String _what(List<Entry> items) => items.length == 1 ? '„${items.first.name}”' : itemsText(items.length);
 
@@ -15,8 +17,10 @@ String _what(List<Entry> items) => items.length == 1 ? '„${items.first.name}�
 /// Copy / Move dialog: destination, and whether files that already exist
 /// are compared (identical skipped, different replaced) instead of asking.
 Future<(String, bool)?> askTarget(BuildContext context, {required bool move, required List<Entry> items, required String target}) {
-  final ctl = TextEditingController(text: target);
-  var editing = false;
+  // Desktop: the path is there to edit at once, as in TC's F5 (with \\).
+  final shown = Platform.isWindows && !isRemote(target) ? target.replaceAll('/', r'\') : target;
+  final ctl = TextEditingController(text: shown);
+  var editing = desktop;
   var same = skipIdentical;
   return showDialog<(String, bool)>(
     context: context,
@@ -43,7 +47,7 @@ Future<(String, bool)?> askTarget(BuildContext context, {required bool move, req
           ),
         ),
       );
-      return AlertDialog(
+      return AppDialog(
         icon: Icon(move ? Icons.drive_file_move_outline : Icons.file_copy_outlined),
         title: Text(move ? tr('Mută', 'Move') : tr('Copiază', 'Copy')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -58,7 +62,7 @@ Future<(String, bool)?> askTarget(BuildContext context, {required bool move, req
               maxLines: 3,
               minLines: 1,
               style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.folder_outlined, size: 20)),
+              decoration: InputDecoration(isDense: true, prefixIcon: desktop ? null : const Icon(Icons.folder_outlined, size: 20)),
             ),
           const SizedBox(height: 8),
           CheckboxListTile(
@@ -76,7 +80,7 @@ Future<(String, bool)?> askTarget(BuildContext context, {required bool move, req
           FilledButton(
             onPressed: () {
               skipIdentical = same;
-              Navigator.pop(ctx, (editing ? ctl.text.trim() : target, same));
+              Navigator.pop(ctx, (editing ? (Platform.isWindows && !isRemote(target) ? ctl.text.trim().replaceAll(r'\', '/') : ctl.text.trim()) : target, same));
             },
             child: Text(move ? tr('Mută', 'Move') : tr('Copiază', 'Copy')),
           ),
@@ -121,7 +125,7 @@ Future<String?> askName(BuildContext context,
         Navigator.pop(ctx, v);
       }
 
-      return AlertDialog(
+      return AppDialog(
         icon: Icon(icon),
         title: Text(title),
         content: TextField(
@@ -162,7 +166,7 @@ Future<(String, bool)?> askNew(BuildContext context, String dir) {
         Navigator.pop(ctx, (v, folder));
       }
 
-      return AlertDialog(
+      return AppDialog(
         title: Text(tr('Creează', 'Create')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
@@ -210,16 +214,16 @@ Future<bool> confirmDelete(BuildContext context, List<Entry> items, {String? bin
   final dirs = items.length - files.length;
   final r = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AppDialog(
       icon: Icon(Icons.delete_outline, color: cs.error),
-      title: Text(tr('Șterge ${_what(items)}?', 'Delete ${_what(items)}?'), textAlign: TextAlign.center),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
+      title: Text(tr('Șterge ${_what(items)}?', 'Delete ${_what(items)}?')),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: desktop ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
         if (items.length > 1)
           for (final e in items.take(5))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(children: [
-                EntryIcon(e, size: 22),
+                EntryIcon(e, size: 22, plain: desktop),
                 const SizedBox(width: 10),
                 Expanded(child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
               ]),
@@ -231,7 +235,7 @@ Future<bool> confirmDelete(BuildContext context, List<Entry> items, {String? bin
             if (dirs > 0) tr('${foldersText(dirs)} cu tot conținutul', '${foldersText(dirs)} with all contents'),
             if (files.isNotEmpty) '${filesText(files.length)} · ${fmtSize(bytes)}',
           ].join('\n'),
-          textAlign: TextAlign.center,
+          textAlign: desktop ? TextAlign.start : TextAlign.center,
           style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
         ),
         const SizedBox(height: 4),
@@ -241,7 +245,7 @@ Future<bool> confirmDelete(BuildContext context, List<Entry> items, {String? bin
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Anulează', 'Cancel'))),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
+          style: desktop ? null : FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(tr('Șterge', 'Delete')),
         ),
@@ -275,7 +279,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
                 )),
           );
       void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act, forAll: all));
-      return AlertDialog(
+      return AppDialog(
         icon: const Icon(Icons.difference_outlined),
         title: Text(tr('Există deja', 'Already exists')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -320,7 +324,7 @@ Future<(String, bool)?> askMask(BuildContext context) {
   const presets = ['*.jpg;*.jpeg;*.png;*.heic', '*.mp4;*.mkv;*.mov', '*.mp3;*.m4a;*.flac', '*.pdf', '*.apk', '*.zip;*.rar;*.7z'];
   return showDialog<(String, bool)>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AppDialog(
       title: Text(tr('Selectează după mască', 'Select by mask')),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(
@@ -360,7 +364,7 @@ Future<SortOrder?> askSort(BuildContext context, SortOrder current) {
         SortBy.size => Icons.data_usage,
         SortBy.date => Icons.schedule,
       };
-  return showModalBottomSheet<SortOrder>(
+  return showSheet<SortOrder>(
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -390,18 +394,19 @@ Future<void> showProperties(BuildContext context, List<Entry> items) async {
         ..bytes = items.fold(0, (s, e) => s + (e.isDir ? 0 : e.size))
         ..files = items.where((e) => !e.isDir).length)
       : measure(items.map((e) => e.path).toList());
-  await showModalBottomSheet<void>(
+  await showSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.only(bottom: 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (desktop && single != null) SheetTitle(tr('Proprietăți', 'Properties')),
           if (single != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              padding: EdgeInsets.fromLTRB(desktop ? 14 : 24, desktop ? 6 : 0, desktop ? 14 : 24, 12),
               child: Row(children: [
-                EntryIcon(single, size: 48),
+                EntryIcon(single, size: desktop ? 28 : 48, plain: desktop),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(single.name, style: Theme.of(ctx).textTheme.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -465,7 +470,7 @@ String _modeString(int mode) {
 /// Shows errors after an operation.
 Future<void> showErrors(BuildContext context, String title, List<String> errors) => showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         icon: Icon(Icons.error_outline, color: Theme.of(ctx).colorScheme.error),
         title: Text(title),
         content: SizedBox(
@@ -495,7 +500,7 @@ Future<String?> askPassword(BuildContext context, {required String title, String
         Navigator.pop(ctx, a.text);
       }
 
-      return AlertDialog(
+      return AppDialog(
         icon: const Icon(Icons.lock_outline_rounded),
         title: Text(title),
         content: SizedBox(

@@ -14,6 +14,7 @@ import '../services/office_layout.dart';
 import '../services/win.dart';
 import 'office_view.dart';
 import 'viewers.dart';
+import 'desk.dart';
 
 /// Old binary / OpenDocument formats: Windows previews them through Office.
 const legacyOffice = {'doc', 'xls', 'ppt', 'rtf', 'odt', 'ods', 'odp', 'pps', 'ppsx'};
@@ -56,9 +57,9 @@ class QuickViewPage extends StatelessWidget {
         autofocus: true,
         child: Scaffold(
           backgroundColor: ext == 'pdf' ? cs.surfaceContainerHigh : cs.surfaceContainerLow,
-          appBar: AppBar(
+          appBar: PageBar(
             titleSpacing: 0,
-            title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+            title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 10),

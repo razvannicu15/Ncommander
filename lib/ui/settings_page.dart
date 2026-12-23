@@ -11,6 +11,7 @@ import '../services/store.dart';
 import 'dialogs.dart';
 import 'theme_preview.dart';
 import 'widgets.dart';
+import 'desk.dart';
 
 /// Set by CI: --dart-define=BUILD=123 --dart-define=BUILT=22.11 14:58
 const _build = String.fromEnvironment('BUILD');
@@ -76,8 +77,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   Widget _div(ColorScheme cs) => Divider(height: 1, indent: 56, thickness: 0.6, color: cs.outlineVariant.withValues(alpha: 0.6));
 
-  Widget _switch(ColorScheme cs, IconData icon, String title, bool value, ValueChanged<bool> onChanged) => SwitchListTile(
-        secondary: Icon(icon),
+  Widget _switch(ColorScheme cs, IconData icon, String title, bool value, ValueChanged<bool> onChanged) => ToggleTile(
+        icon: icon,
         title: Text(title),
         value: value,
         onChanged: (v) => _set(() => onChanged(v)),
@@ -105,7 +106,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     List<Widget> between(List<Widget> items) => [
-          for (var i = 0; i < items.length; i++) ...[if (i > 0) _div(cs), items[i]],
+          for (var i = 0; i < items.length; i++) ...[if (i > 0 && !desktop) _div(cs), items[i]],
         ];
 
     final sections = <(IconData, String, List<Widget>)>[
@@ -172,6 +173,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 return ThemePreview(
                   scheme: buildScheme(t, accentColor(store.accent), Theme.of(context).brightness),
                   name: t.name,
+                  desk: desktop ? DeskColors.of(buildScheme(t, accentColor(store.accent), Theme.of(context).brightness), t.id) : null,
                   selected: store.base == t.id,
                   onTap: () => _set(() => store.base = t.id),
                 );
@@ -266,8 +268,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
           Group(padding: EdgeInsets.zero, children: [
             _switch(cs, Icons.delete_outline, tr('Confirmare la ștergere', 'Confirm before deleting'), store.confirmDelete, (v) => store.confirmDelete = v),
             // Passwords are always sealed by the system; this adds a password of your own.
-            SwitchListTile(
-              secondary: const Icon(Icons.lock_outline_rounded),
+            ToggleTile(
+              icon: Icons.lock_outline_rounded,
               title: Text(tr('Parolă principală', 'Master password')),
               subtitle: Text(
                 store.masterOn
@@ -325,49 +327,47 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       ]),
     ];
 
-    // Desktop: categories on the left, one page at a time on the right.
-    final wide = desktop && MediaQuery.sizeOf(context).width >= 900;
-    if (wide) {
+    // Desktop: a window like TC's, categories on the left, one page on the right.
+    if (desktop) {
       final cur = sections[_section.clamp(0, sections.length - 1)];
       return Scaffold(
-        appBar: AppBar(title: Text(tr('Setări', 'Settings'))),
-        body: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            width: 230,
-            color: cs.surfaceContainerLow,
-            child: ListView(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10), children: [
-              for (final (i, sec) in sections.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: ListTile(
-                    dense: true,
-                    selected: i == _section,
-                    selectedTileColor: cs.primary.withValues(alpha: 0.12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    leading: Icon(sec.$1, size: 20),
-                    title: Text(sec.$2, style: TextStyle(fontSize: 14, fontWeight: i == _section ? FontWeight.w700 : FontWeight.w500)),
-                    onTap: () => setState(() => _section = i),
+        appBar: PageBar(title: Text(tr('Setări', 'Settings'))),
+        body: Column(children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(
+                  width: 160,
+                  decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: cs.outlineVariant)),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListView(children: [
+                      for (final (i, sec) in sections.indexed)
+                        ListTile(
+                          selected: i == _section,
+                          leading: Icon(sec.$1, size: 16),
+                          title: Text(sec.$2),
+                          onTap: () => setState(() => _section = i),
+                        ),
+                    ]),
                   ),
                 ),
-            ]),
+                Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 14), children: cur.$3)),
+              ]),
+            ),
           ),
-          VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
-          Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 32), children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  // The page's own heading is the category name on the left.
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cur.$3),
-                ),
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              FilledButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('OK')),
             ]),
           ),
         ]),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Setări', 'Settings'))),
+      appBar: PageBar(title: Text(tr('Setări', 'Settings'))),
       body: MaxWidth(
         child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
           for (final sec in sections) ...sec.$3,

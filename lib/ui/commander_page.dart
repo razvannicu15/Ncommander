@@ -35,6 +35,7 @@ import 'settings_page.dart';
 import 'sync_page.dart';
 import 'widgets.dart';
 import 'zip_page.dart';
+import 'desk.dart';
 
 class CommanderPage extends StatefulWidget {
   const CommanderPage({super.key, this.autoLoad = true});
@@ -165,7 +166,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       }
     } else if (k == Kind.image && e.ext != 'svg') {
       final imgs = cur.entries.where((x) => !x.isDir && x.kind == Kind.image && x.ext != 'svg').toList();
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ImagePage(images: imgs, start: imgs.indexOf(e)))));
+      await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: ImagePage(images: imgs, start: imgs.indexOf(e)))));
     } else if (isTextKind(k)) {
       await _viewFile(e.path, e);
     } else {
@@ -185,8 +186,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         setD = set;
-        return AlertDialog(
-          title: Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18)),
+        return AppDialog(
+          closable: false,
+          title: Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: desktop ? 12.8 : 18)),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             LinearProgressIndicator(value: e.size > 0 ? (done / e.size).clamp(0.0, 1.0) : null),
             const SizedBox(height: 8),
@@ -235,10 +237,11 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (chooser) {
       await Native.open(path, k.mimeFor(name), chooser: true);
     } else if (k == Kind.archive && extOf(name) == 'zip') {
-      await Navigator.of(context).push(MaterialPageRoute(
+      await Navigator.of(context).push(pageRoute(
+          window: const Size(760, 560),
           builder: (_) => EscCloses(child: ZipPage(path: path, extractTo: other.remote ? volumes.primary : other.path, onExtract: runner.add))));
     } else if (k == Kind.image && extOf(name) != 'svg') {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ImagePage(images: [local], start: 0))));
+      await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: ImagePage(images: [local], start: 0))));
     } else if (isTextKind(k)) {
       await _viewFile(path, e);
     } else {
@@ -248,7 +251,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
   }
 
   Future<void> _noApp(Entry e) async {
-    final r = await showModalBottomSheet<String>(
+    final r = await showSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -261,7 +264,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     );
     if (!mounted) return;
     if (r == 'text') {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ListerPage(path: e.path))));
+      await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: ListerPage(path: e.path))));
     } else if (r == 'any') {
       await Native.open(e.path, '*/*', chooser: true);
     }
@@ -270,7 +273,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
   Future<void> _zipSheet(Entry e) async {
     final here = parentOf(e.path);
     final named = join(here, stemOf(e.name));
-    final r = await showModalBottomSheet<String>(
+    final r = await showSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -332,7 +335,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     final items = _sel;
     if (items.isEmpty) return;
     final p = cur;
-    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
+    final done = await Navigator.of(context).push<bool>(pageRoute(
+        window: const Size(1040, 640),
         builder: (_) => MultiRenamePage(items: items, siblings: p.entries.map((e) => e.name).toSet())));
     if (done == true) {
       p.clearSelection();
@@ -416,7 +420,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       await cur.load();
       cur.focus(name);
       if (!folder && isTextKind(kindOf(name)) && mounted) {
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: EditorPage(path: path))));
+        await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: EditorPage(path: path))));
       }
     } catch (err) {
       if (mounted) toast(context, '${tr('Nu am putut crea', 'Couldn\'t create')}: $err');
@@ -448,7 +452,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       toast(context, tr('Deschide câte un folder diferit în fiecare panou', 'Open a different folder in each panel'), icon: Icons.info_outline);
       return;
     }
-    final steps = await Navigator.of(context).push<List<SyncStep>>(MaterialPageRoute(
+    final steps = await Navigator.of(context).push<List<SyncStep>>(pageRoute(
+        window: const Size(1040, 640),
         builder: (_) => EscCloses(
             child: SyncPage(left: l, right: r, stacked: !_sideBySide(MediaQuery.sizeOf(context)), mode: active == 0 ? SyncMode.toRight : SyncMode.toLeft))));
     if (steps == null || steps.isEmpty) return;
@@ -555,7 +560,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
   }
 
   Future<void> _search(Panel p) async {
-    final r = await Navigator.of(context).push<Entry>(MaterialPageRoute(builder: (_) => SearchPage(root: p.path)));
+    final r = await Navigator.of(context).push<Entry>(pageRoute(window: const Size(860, 600), builder: (_) => EscCloses(child: SearchPage(root: p.path))));
     if (r == null) return;
     await p.go(parentOf(r.path), focus: r.name);
   }
@@ -668,7 +673,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       tile('sync', Icons.sync_rounded, tr('Sincronizare', 'Synchronize')),
     ];
 
-    final r = await showModalBottomSheet<String>(
+    final r = await showSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -746,7 +751,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
 
   Future<void> openSettings() async {
     final before = (store.table, store.grid);
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+    await Navigator.of(context).push(pageRoute(window: const Size(760, 580), builder: (_) => const EscCloses(child: SettingsPage())));
     for (final p in panels) {
       // A new default view in Settings applies to both panels.
       if (before != (store.table, store.grid)) p.setView(table: store.table, grid: store.grid);
@@ -772,11 +777,11 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     final cs = Theme.of(context).colorScheme;
     PopupMenuEntry<String> item(String id, IconData icon, String label, [String keys = '', bool danger = false]) => PopupMenuItem(
           value: id,
-          height: 36,
+          height: 27,
           child: Row(children: [
-            Icon(icon, size: 18, color: danger ? cs.error : cs.onSurfaceVariant),
+            Icon(icon, size: 16, color: danger ? cs.error : cs.onSurfaceVariant),
             const SizedBox(width: 12),
-            Expanded(child: Text(label, style: TextStyle(fontSize: 13.5, color: danger ? cs.error : null))),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 12.8, color: danger ? cs.error : null))),
             if (keys.isNotEmpty) ...[
               const SizedBox(width: 24),
               Text(keys, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
@@ -842,11 +847,11 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       context: context,
       position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
       items: [
-        PopupMenuItem(value: 'open', height: 36, child: Text(tr('Conectare', 'Connect'))),
+        PopupMenuItem(value: 'open', height: 27, child: Text(tr('Conectare', 'Connect'))),
         const PopupMenuDivider(),
-        PopupMenuItem(value: 'rename', height: 36, child: Text(tr('Redenumește', 'Rename'))),
-        if (c.type == ConnType.ftp) PopupMenuItem(value: 'edit', height: 36, child: Text(tr('Editează', 'Edit'))),
-        PopupMenuItem(value: 'remove', height: 36, child: Text(tr('Elimină', 'Remove'))),
+        PopupMenuItem(value: 'rename', height: 27, child: Text(tr('Redenumește', 'Rename'))),
+        if (c.type == ConnType.ftp) PopupMenuItem(value: 'edit', height: 27, child: Text(tr('Editează', 'Edit'))),
+        PopupMenuItem(value: 'remove', height: 27, child: Text(tr('Elimină', 'Remove'))),
       ],
     );
     if (r == null || !mounted) return;
@@ -933,7 +938,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     // in the Lister (it reads only what's on screen, any size).
     final rich = canQuickView(e.name) && !(isCodeOrText(e.name) && (e.kind == Kind.text || e.size > 1 << 20));
     final nav = Navigator.of(context);
-    await nav.push(MaterialPageRoute(
+    await nav.push(pageRoute(
         builder: (_) => EscCloses(
             child: rich
                 ? quickViewFor(path)
@@ -971,12 +976,12 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (!mounted) return;
     if (looksBinary(head)) {
       toast(context, tr('Fișier binar — îl arăt în hex', 'Binary file — shown in hex'), icon: Icons.memory);
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EscCloses(child: ListerPage(path: path, title: e.name))));
+      await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: ListerPage(path: path, title: e.name))));
       return;
     }
     final v = remote ? vfsFor(e.path) : null;
     final p = cur;
-    await Navigator.of(context).push(MaterialPageRoute(
+    await Navigator.of(context).push(pageRoute(
         builder: (_) => EscCloses(
             child: EditorPage(
                 path: path,
@@ -999,7 +1004,6 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           style: const ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(230, 28)),
             padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
-            textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13)),
           ),
           leadingIcon: SizedBox(width: 16, child: on == true ? const Icon(Icons.check_rounded, size: 16) : null),
           trailingIcon: Padding(
@@ -1013,7 +1017,6 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           style: ButtonStyle(
             minimumSize: const WidgetStatePropertyAll(Size(0, 24)),
             padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 9)),
-            textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 13)),
             foregroundColor: WidgetStatePropertyAll(cs.onSurface),
           ),
           menuStyle: MenuStyle(

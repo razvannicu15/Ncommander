@@ -7,6 +7,9 @@ import '../core/i18n.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
 import 'dialogs.dart';
+import '../core/platform.dart';
+import '../core/themes.dart';
+import '../services/store.dart';
 
 /// Runs file operations one after another and shows their progress.
 class JobRunner extends ChangeNotifier {
@@ -107,20 +110,23 @@ class JobBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final j = runner.current;
     final cs = Theme.of(context).colorScheme;
+    // Desktop: a flat strip in the colours of the bars around it.
+    final fg = desktop ? cs.onSurface : cs.onSecondaryContainer;
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       child: j == null
           ? const SizedBox(width: double.infinity)
           : Container(
-              margin: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-              padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+              margin: desktop ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 6, 8, 2),
+              padding: desktop ? const EdgeInsets.fromLTRB(10, 6, 6, 7) : const EdgeInsets.fromLTRB(14, 10, 6, 10),
               decoration: BoxDecoration(
-                color: cs.secondaryContainer,
-                borderRadius: BorderRadius.circular(16),
+                color: desktop ? DeskColors.of(cs, store.base).bar : cs.secondaryContainer,
+                borderRadius: desktop ? null : BorderRadius.circular(16),
+                border: desktop ? Border(top: BorderSide(color: cs.outlineVariant)) : null,
               ),
               child: Row(children: [
-                Icon(jobIcon(j.kind), color: cs.onSecondaryContainer),
+                Icon(jobIcon(j.kind), color: fg),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -128,39 +134,39 @@ class JobBar extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${jobVerb(j.kind)}${j.totalFiles > 0 ? ' ${j.doneFiles}/${j.totalFiles}' : ''}${runner.queue.isNotEmpty ? '  +${runner.queue.length}' : ''}',
-                          style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSecondaryContainer, fontFeatures: const [FontFeature.tabularFigures()]),
+                          style: TextStyle(fontWeight: FontWeight.w700, color: fg, fontFeatures: const [FontFeature.tabularFigures()]),
                         ),
                       ),
-                      Text(_pace(j), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSecondaryContainer, fontFeatures: const [FontFeature.tabularFigures()])),
+                      Text(_pace(j), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg, fontFeatures: const [FontFeature.tabularFigures()])),
                     ]),
                     const SizedBox(height: 2),
                     Row(children: [
                       Expanded(
                         child: Text(j.current.isEmpty ? '…' : j.current,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSecondaryContainer.withValues(alpha: 0.8))),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8))),
                       ),
                       if (j.totalBytes > 0) ...[
                         const SizedBox(width: 10),
                         Text('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}',
-                            style: TextStyle(fontSize: 12, color: cs.onSecondaryContainer.withValues(alpha: 0.8), fontFeatures: const [FontFeature.tabularFigures()])),
+                            style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8), fontFeatures: const [FontFeature.tabularFigures()])),
                       ],
                     ]),
                     const SizedBox(height: 6),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(value: j.progress, minHeight: 5, backgroundColor: cs.onSecondaryContainer.withValues(alpha: 0.12)),
+                      borderRadius: BorderRadius.circular(desktop ? 0 : 3),
+                      child: LinearProgressIndicator(value: j.progress, minHeight: desktop ? 9 : 5, color: desktop ? const Color(0xFF06B025) : null, backgroundColor: fg.withValues(alpha: 0.12)),
                     ),
                   ]),
                 ),
                 if (j.kind != JobKind.delete)
                   IconButton(
                     tooltip: j.paused ? tr('Continuă', 'Resume') : tr('Pauză', 'Pause'),
-                    icon: Icon(j.paused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: cs.onSecondaryContainer),
+                    icon: Icon(j.paused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: fg),
                     onPressed: runner.togglePause,
                   ),
                 IconButton(
                   tooltip: tr('Oprește', 'Stop'),
-                  icon: Icon(Icons.close_rounded, color: cs.onSecondaryContainer),
+                  icon: Icon(Icons.close_rounded, color: fg),
                   onPressed: runner.cancel,
                 ),
               ]),

@@ -9,6 +9,10 @@ import '../models/panel.dart';
 import '../services/fs.dart';
 import '../services/store.dart';
 import 'widgets.dart';
+import 'desk.dart';
+import '../core/platform.dart';
+import '../core/themes.dart';
+import 'panel_view.dart' show fmtDeskDate;
 
 enum _Type { any, image, video, audio, docs, archive, apk }
 
@@ -152,8 +156,9 @@ class _SearchPageState extends State<SearchPage> {
     final rootLabel = v == null ? widget.root : '${volumes.label(v)}${widget.root.substring(v.path.length)}';
     final total = _results.fold<int>(0, (s, e) => s + (e.isDir ? 0 : e.size));
 
+    if (desktop) return _window(cs, rootLabel, total);
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         titleSpacing: 0,
         title: TextField(
           controller: _name,
@@ -227,6 +232,130 @@ class _SearchPageState extends State<SearchPage> {
                         );
                       },
                     ),
+        ),
+      ]),
+    );
+  }
+
+  /// Desktop: TC's "Find files" window, the form above the results.
+  Widget _window(ColorScheme cs, String rootLabel, int total) {
+    final d = DeskColors.of(cs, store.base);
+    Widget line(String label, Widget child) => Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: Row(children: [SizedBox(width: 100, child: Text(label)), Expanded(child: child)]),
+        );
+    Widget pick<T>(List<T> values, T current, String Function(T) label, ValueChanged<T> onPick) => Container(
+          height: 28,
+          margin: const EdgeInsets.only(right: 8),
+          padding: const EdgeInsets.only(left: 8),
+          decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: cs.outline), borderRadius: BorderRadius.circular(2)),
+          child: DropdownButton<T>(
+            value: current,
+            isDense: true,
+            underline: const SizedBox(),
+            focusColor: Colors.transparent,
+            style: Theme.of(context).textTheme.bodyMedium,
+            items: [for (final v in values) DropdownMenuItem(value: v, child: Text(label(v)))],
+            onChanged: (v) => setState(() => onPick(v as T)),
+          ),
+        );
+    Widget check(String label, bool value, ValueChanged<bool> set) => InkWell(
+          onTap: () => setState(() => set(!value)),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 18),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Checkbox(value: value, onChanged: (v) => setState(() => set(v ?? false))),
+              const SizedBox(width: 4),
+              Text(label),
+            ]),
+          ),
+        );
+    final num = TextStyle(fontSize: 12.4, fontWeight: FontWeight.w500, color: d.text, fontFeatures: const [FontFeature.tabularFigures()]);
+    return Scaffold(
+      appBar: PageBar(title: Text(tr('Căutare fișiere', 'Find files'))),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(children: [
+                line(
+                    tr('Nume:', 'Name:'),
+                    TextField(
+                      controller: _name,
+                      autofocus: true,
+                      onSubmitted: (_) => _start(),
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(hintText: '*.pdf'),
+                    )),
+                line(tr('În:', 'In:'), Text(rootLabel, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                line(tr('Conține textul:', 'Contains text:'), TextField(controller: _text, onSubmitted: (_) => _start(), onChanged: (_) => setState(() {}))),
+                line(
+                    tr('Doar:', 'Only:'),
+                    Row(children: [
+                      pick(_Type.values, _type, _typeLabel, (v) => _type = v),
+                      pick(_Size.values, _size, _sizeLabel, (v) => _size = v),
+                      pick(_Age.values, _age, _ageLabel, (v) => _age = v),
+                    ])),
+                line(
+                    '',
+                    Row(children: [
+                      check(tr('Subfoldere', 'Subfolders'), _recursive, (v) => _recursive = v),
+                      check(tr('Ascunse', 'Hidden'), _hidden, (v) => _hidden = v),
+                      check(tr('Doar foldere', 'Folders only'), _foldersOnly, (v) => _foldersOnly = v),
+                    ])),
+              ]),
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 120,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _running
+                    ? FilledButton(onPressed: _stop, child: Text(tr('Oprește', 'Stop')))
+                    : FilledButton(onPressed: _query().isEmpty ? null : _start, child: Text(tr('Caută', 'Search'))),
+                const SizedBox(height: 8),
+                OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: Text(tr('Închide', 'Close'))),
+              ]),
+            ),
+          ]),
+        ),
+        SizedBox(height: 2, child: _running ? const LinearProgressIndicator(minHeight: 2) : null),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(color: d.list, border: Border.symmetric(horizontal: BorderSide(color: cs.outlineVariant))),
+            child: ListView.builder(
+              itemExtent: 20,
+              itemCount: _results.length,
+              itemBuilder: (_, i) {
+                final e = _results[i];
+                return InkWell(
+                  hoverColor: d.cursor,
+                  onTap: () => Navigator.pop(context, e),
+                  child: Row(children: [
+                    const SizedBox(width: 4),
+                    EntryIcon(e, size: 18, plain: true),
+                    const SizedBox(width: 5),
+                    Expanded(flex: 4, child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w600, color: d.text))),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 5, child: Text(_where(e), maxLines: 1, overflow: TextOverflow.ellipsis, style: num)),
+                    SizedBox(width: 84, child: Text(e.isDir ? '<DIR>' : fmtSizeTc(e.size), textAlign: TextAlign.right, maxLines: 1, style: num)),
+                    SizedBox(width: 126, child: Text(fmtDeskDate(e.modified), textAlign: TextAlign.right, maxLines: 1, style: num)),
+                    const SizedBox(width: 8),
+                  ]),
+                );
+              },
+            ),
+          ),
+        ),
+        Container(
+          height: 24,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            !_searched
+                ? tr('Un clic pe un rezultat îl deschide în panou', 'Click a result to show it in the panel')
+                : '${_running ? '${tr('Caut…', 'Searching…')}  ' : ''}${itemsText(_results.length)}${total > 0 ? ' · ${fmtSizeTc(total)}' : ''}',
+          ),
         ),
       ]),
     );

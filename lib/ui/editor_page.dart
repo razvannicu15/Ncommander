@@ -16,6 +16,7 @@ import '../services/native.dart';
 import '../core/text_encoding.dart';
 import 'viewers.dart' show codeLanguage;
 import 'widgets.dart';
+import 'desk.dart';
 
 /// Built-in viewer / editor for text files (TC F3 / F4).
 class EditorPage extends StatefulWidget {
@@ -144,7 +145,7 @@ class _EditorPageState extends State<EditorPage> {
     if (!_dirty) return true;
     final r = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: Text(tr('Salvezi modificările?', 'Save changes?')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, 'discard'), child: Text(tr('Renunță', 'Discard'))),
@@ -170,16 +171,15 @@ class _EditorPageState extends State<EditorPage> {
         if (await _confirmLeave()) nav.pop();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: PageBar(
           titleSpacing: 0,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${_dirty ? '• ' : ''}${widget.title ?? nameOf(widget.path)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
-            if (!_loading && _error == null)
-              Text(
+          title: nameAndDetails(
+            Text('${_dirty ? '• ' : ''}${widget.title ?? nameOf(widget.path)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
+            _loading || _error != null ? null : Text(
                 '${tr('$lines rânduri', '$lines lines')} · ${encLabel(_enc)}${_crlf ? ' · CRLF' : ''}${_readOnly ? ' · ${tr('doar citire', 'read-only')}' : ''}',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
-          ]),
+          ),
           actions: [
             if (_error == null && !_loading) ...[
               IconButton(

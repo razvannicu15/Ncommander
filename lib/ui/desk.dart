@@ -1,0 +1,405 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../core/i18n.dart';
+import '../core/platform.dart';
+import '../core/themes.dart';
+import '../services/store.dart';
+
+/// The desktop's look outside the panels: windows, dialogs, buttons and
+/// fields in Total Commander's style. On Android everything here falls back
+/// to the usual Material widgets.
+
+/// Corner radius: almost square on the desktop.
+double deskR(double mobile) => desktop ? 2 : mobile;
+
+TextStyle get titleText => TextStyle(fontSize: desktop ? 12.8 : 17);
+
+ThemeData deskTheme(ThemeData base) {
+  final cs = base.colorScheme;
+  final d = DeskColors.of(cs, store.base);
+  final light = cs.brightness == Brightness.light;
+  final text = base.textTheme.bodyMedium!.copyWith(fontSize: 12.8, letterSpacing: 0, height: 1.3, fontWeight: FontWeight.w400, color: cs.onSurface);
+  final face = light ? const Color(0xFFE4E4E4) : cs.surfaceContainerHigh;
+  final edge = light ? const Color(0xFFADADAD) : cs.outline;
+  final strong = light ? const Color(0xFF2F78B7) : d.hotLine;
+  const square = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2)));
+
+  // Windows push buttons: grey face, thin edge; the default one is blue.
+  ButtonStyle push(bool main) => ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(78, 26)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 3)),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        elevation: const WidgetStatePropertyAll(0),
+        iconSize: const WidgetStatePropertyAll(16),
+        shape: const WidgetStatePropertyAll(square),
+        textStyle: WidgetStatePropertyAll(text.copyWith(fontWeight: FontWeight.w500)),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? cs.onSurface.withValues(alpha: 0.4) : cs.onSurface),
+        iconColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? cs.onSurface.withValues(alpha: 0.4) : cs.onSurface),
+        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled)
+            ? face.withValues(alpha: 0.5)
+            : s.contains(WidgetState.hovered) || s.contains(WidgetState.pressed) || main
+                ? d.hot
+                : face),
+        side: WidgetStateProperty.resolveWith((s) => BorderSide(
+            color: s.contains(WidgetState.disabled)
+                ? edge.withValues(alpha: 0.4)
+                : main || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+                    ? strong
+                    : edge)),
+      );
+
+  OutlineInputBorder field(Color c, [double w = 1]) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: c, width: w));
+
+  return base.copyWith(
+    scaffoldBackgroundColor: cs.surfaceContainer,
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: Colors.transparent,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textTheme: base.textTheme.copyWith(
+      bodyLarge: text,
+      bodyMedium: text,
+      bodySmall: text.copyWith(fontSize: 12),
+      titleLarge: text.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+      titleMedium: text.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600),
+      titleSmall: text.copyWith(fontWeight: FontWeight.w600),
+      labelLarge: text.copyWith(fontWeight: FontWeight.w500),
+    ),
+    appBarTheme: base.appBarTheme.copyWith(backgroundColor: d.bar, toolbarHeight: 32, scrolledUnderElevation: 0),
+    filledButtonTheme: FilledButtonThemeData(style: push(true)),
+    textButtonTheme: TextButtonThemeData(style: push(false)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: push(false)),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(26, 26)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
+        iconSize: const WidgetStatePropertyAll(17),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const WidgetStatePropertyAll(square),
+        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) || s.contains(WidgetState.hovered) ? d.hot : Colors.transparent),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const WidgetStatePropertyAll(square),
+        side: WidgetStatePropertyAll(BorderSide(color: edge)),
+        iconSize: const WidgetStatePropertyAll(16),
+        textStyle: WidgetStatePropertyAll(text.copyWith(fontWeight: FontWeight.w500)),
+        foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? cs.onSurface.withValues(alpha: 0.4) : cs.onSurface),
+        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? d.cursor : cs.surfaceContainerLowest),
+      ),
+    ),
+    menuButtonTheme: MenuButtonThemeData(style: ButtonStyle(textStyle: WidgetStatePropertyAll(text))),
+    checkboxTheme: CheckboxThemeData(
+      visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(1.5))),
+      side: BorderSide(color: cs.onSurfaceVariant, width: 1),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      shape: square,
+      side: BorderSide(color: edge),
+      backgroundColor: face,
+      selectedColor: d.cursor,
+      labelStyle: text,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      isDense: true,
+      filled: true,
+      fillColor: cs.surfaceContainerLowest,
+      hoverColor: Colors.transparent,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+      border: field(edge),
+      enabledBorder: field(edge),
+      focusedBorder: field(strong, 1.4),
+      errorBorder: field(cs.error),
+      focusedErrorBorder: field(cs.error, 1.4),
+      hintStyle: text.copyWith(color: cs.onSurfaceVariant.withValues(alpha: 0.7)),
+    ),
+    listTileTheme: ListTileThemeData(
+      dense: true,
+      visualDensity: const VisualDensity(vertical: -4),
+      minVerticalPadding: 4,
+      minLeadingWidth: 18,
+      horizontalTitleGap: 9,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+      titleTextStyle: text,
+      subtitleTextStyle: text.copyWith(fontSize: 12, color: cs.onSurfaceVariant),
+      selectedColor: cs.onSurface,
+      selectedTileColor: d.cursor,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: d.bar,
+      elevation: 4,
+      textStyle: text,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3), side: BorderSide(color: cs.outlineVariant)),
+    ),
+    drawerTheme: const DrawerThemeData(shape: RoundedRectangleBorder(), width: 290),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 400),
+      textStyle: text.copyWith(fontSize: 12),
+      decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: edge)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      width: 460,
+      shape: square,
+      contentTextStyle: text.copyWith(color: cs.onInverseSurface),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: strong),
+    sliderTheme: base.sliderTheme.copyWith(trackHeight: 3, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
+  );
+}
+
+/// Caption of a window: name on the left, × on the right.
+class DeskTitleBar extends StatelessWidget {
+  const DeskTitleBar({super.key, required this.title, this.actions = const [], this.closable = true, this.background, this.foreground, this.height = 30});
+  final Widget title;
+  final List<Widget> actions;
+  final bool closable;
+  final Color? background, foreground;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = foreground ?? cs.onSurface;
+    return Container(
+      constraints: BoxConstraints(minHeight: height),
+      decoration: BoxDecoration(
+        color: background ?? DeskColors.of(cs, store.base).bar,
+        border: Border(bottom: BorderSide(color: cs.outlineVariant, width: 0.8)),
+      ),
+      child: Row(children: [
+        const SizedBox(width: 10),
+        Expanded(
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600, color: fg),
+            child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: title),
+          ),
+        ),
+        IconTheme.merge(data: IconThemeData(color: fg, size: 17), child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
+        if (closable)
+          InkWell(
+            onTap: () => Navigator.of(context).maybePop(),
+            hoverColor: const Color(0xFFE81123),
+            child: Tooltip(
+              message: tr('Închide (Esc)', 'Close (Esc)'),
+              child: SizedBox(width: 40, height: height - 1, child: Icon(Icons.close_rounded, size: 16, color: fg)),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// App bar of a page; on the desktop a slim window caption.
+class PageBar extends StatelessWidget implements PreferredSizeWidget {
+  const PageBar({super.key, required this.title, this.actions = const [], this.bottom, this.titleSpacing, this.toolbarHeight, this.backgroundColor, this.foregroundColor});
+  final Widget title;
+  final List<Widget> actions;
+  final PreferredSizeWidget? bottom;
+  final double? titleSpacing, toolbarHeight;
+  final Color? backgroundColor, foregroundColor;
+
+  static const _h = 32.0;
+
+  @override
+  Size get preferredSize => Size.fromHeight((desktop ? _h : toolbarHeight ?? kToolbarHeight) + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  Widget build(BuildContext context) => desktop
+      ? Column(children: [
+          SizedBox(
+            height: _h,
+            child: DeskTitleBar(title: title, actions: actions, background: backgroundColor, foreground: foregroundColor, height: _h),
+          ),
+          if (bottom != null) SizedBox(height: bottom!.preferredSize.height, child: bottom),
+        ])
+      : AppBar(
+          title: title,
+          actions: actions,
+          bottom: bottom,
+          titleSpacing: titleSpacing,
+          toolbarHeight: toolbarHeight,
+          backgroundColor: backgroundColor,
+          foregroundColor: foregroundColor,
+        );
+}
+
+/// File name and details: two lines on a phone, one in a window caption.
+Widget nameAndDetails(Widget name, Widget? details) => desktop
+    ? Row(children: [Flexible(child: name), if (details != null) ...[const SizedBox(width: 12), details]])
+    : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, if (details != null) details]);
+
+BoxDecoration _windowBox(ColorScheme cs) => BoxDecoration(
+      color: cs.surfaceContainer,
+      border: Border.all(color: cs.brightness == Brightness.light ? const Color(0xFF8A8A8A) : const Color(0xFF5A5A5A)),
+      boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 18, offset: Offset(0, 5))],
+    );
+
+/// AlertDialog; on the desktop a small window with a caption.
+class AppDialog extends StatelessWidget {
+  const AppDialog({
+    super.key,
+    this.icon,
+    this.title,
+    this.content,
+    this.actions = const [],
+    this.scrollable = false,
+    this.contentPadding,
+    this.actionsAlignment,
+    this.actionsOverflowButtonSpacing,
+    this.closable = true,
+  });
+  final Widget? icon, title, content;
+  final List<Widget> actions;
+  final bool scrollable;
+  final EdgeInsetsGeometry? contentPadding;
+  final MainAxisAlignment? actionsAlignment;
+  final double? actionsOverflowButtonSpacing;
+
+  /// False while something runs behind it that closes the dialog itself.
+  final bool closable;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!desktop) {
+      return AlertDialog(
+        icon: icon,
+        title: title,
+        content: content,
+        actions: actions.isEmpty ? null : actions,
+        scrollable: scrollable,
+        contentPadding: contentPadding,
+        actionsAlignment: actionsAlignment,
+        actionsOverflowButtonSpacing: actionsOverflowButtonSpacing,
+      );
+    }
+    final cs = Theme.of(context).colorScheme;
+    Widget body = Padding(padding: const EdgeInsets.fromLTRB(14, 14, 14, 6), child: content);
+    if (scrollable) body = SingleChildScrollView(child: body);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
+      insetPadding: const EdgeInsets.all(30),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 380, maxWidth: 540),
+        child: IntrinsicWidth(
+          child: DecoratedBox(
+            decoration: _windowBox(cs),
+            child: Padding(
+              padding: const EdgeInsets.all(1),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  DeskTitleBar(title: title ?? const Text('Ncommander'), closable: closable),
+                  if (content != null) Flexible(child: body),
+                  if (actions.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 6, children: actions),
+                    )
+                  else
+                    const SizedBox(height: 10),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet; on the desktop the same content in a small window.
+Future<T?> showSheet<T>({required BuildContext context, required WidgetBuilder builder, bool isScrollControlled = false}) {
+  if (!desktop) return showModalBottomSheet<T>(context: context, isScrollControlled: isScrollControlled, builder: builder);
+  return showDialog<T>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(),
+      insetPadding: const EdgeInsets.all(30),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: DecoratedBox(
+          decoration: _windowBox(Theme.of(ctx).colorScheme),
+          child: Padding(
+            padding: const EdgeInsets.all(1),
+            child: Material(type: MaterialType.transparency, child: SingleChildScrollView(child: builder(ctx))),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Opens a page. On the desktop, with [window], it floats over the panels in
+/// a window of that size; without, it fills the app (viewers, editor).
+Route<T> pageRoute<T>({required WidgetBuilder builder, Size? window}) {
+  if (!desktop) return MaterialPageRoute<T>(builder: builder);
+  return PageRouteBuilder<T>(
+    opaque: window == null,
+    barrierColor: window == null ? null : const Color(0x33000000),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, _, __) {
+      if (window == null) return builder(context);
+      return LayoutBuilder(builder: (context, box) {
+        final size = Size(math.min(window.width, box.maxWidth - 32), math.min(window.height, box.maxHeight - 32));
+        return Center(
+          child: Container(
+            width: size.width,
+            height: size.height,
+            padding: const EdgeInsets.all(1),
+            decoration: _windowBox(Theme.of(context).colorScheme),
+            // The page lays itself out for its window, not for the whole app.
+            child: MediaQuery(data: MediaQuery.of(context).copyWith(size: size), child: Builder(builder: builder)),
+          ),
+        );
+      });
+    },
+  );
+}
+
+/// On / off: a switch on the phone, a check box on the desktop.
+class ToggleTile extends StatelessWidget {
+  const ToggleTile({super.key, this.icon, required this.title, this.subtitle, required this.value, required this.onChanged, this.contentPadding});
+  final IconData? icon;
+  final Widget title;
+  final Widget? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context) => desktop
+      ? CheckboxListTile(
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: contentPadding,
+          title: title,
+          subtitle: subtitle,
+          value: value,
+          onChanged: (v) => onChanged(v ?? false),
+        )
+      : SwitchListTile(
+          secondary: icon == null ? null : Icon(icon),
+          contentPadding: contentPadding,
+          title: title,
+          subtitle: subtitle,
+          value: value,
+          onChanged: onChanged,
+        );
+}

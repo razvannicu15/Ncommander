@@ -10,6 +10,8 @@ import '../services/native.dart';
 import '../services/store.dart';
 import '../services/win.dart';
 import 'connections.dart';
+import 'desk.dart';
+import '../core/platform.dart';
 
 /// Storage volumes, common folders and bookmarks.
 class LocationsDrawer extends StatefulWidget {
@@ -60,16 +62,16 @@ class _LocationsDrawerState extends State<LocationsDrawer> {
     Widget item(IconData icon, String label, String path, {String? sub, Widget? trailing, VoidCallback? onLong, Color? tint}) {
       final on = cur == path || (isRemote(path) && path == rootOf(path) && rootOf(cur) == path);
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+        padding: EdgeInsets.symmetric(horizontal: desktop ? 0 : 12, vertical: desktop ? 0 : 1),
         child: ListTile(
           dense: true,
           tileColor: tint,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(deskR(28))),
           selected: on,
-          selectedTileColor: cs.secondaryContainer,
-          selectedColor: cs.onSecondaryContainer,
-          leading: Icon(icon),
-          title: Text(label, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+          selectedTileColor: desktop ? null : cs.secondaryContainer,
+          selectedColor: desktop ? null : cs.onSecondaryContainer,
+          leading: Icon(icon, size: desktop ? 17 : null),
+          title: Text(label, style: TextStyle(fontSize: desktop ? 12.8 : 14.5, fontWeight: FontWeight.w600)),
           subtitle: sub == null ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: trailing,
           onTap: () => widget.onGo(path),
@@ -79,21 +81,24 @@ class _LocationsDrawerState extends State<LocationsDrawer> {
     }
 
     Widget head(String s) => Padding(
-          padding: const EdgeInsets.fromLTRB(28, 18, 16, 6),
-          child: Text(s, style: t.labelLarge?.copyWith(color: cs.primary, fontWeight: FontWeight.w700)),
+          padding: desktop ? const EdgeInsets.fromLTRB(10, 12, 10, 4) : const EdgeInsets.fromLTRB(28, 18, 16, 6),
+          child: Text(s, style: t.labelLarge?.copyWith(color: desktop ? cs.onSurfaceVariant : cs.primary, fontWeight: FontWeight.w700)),
         );
 
     return NavigationDrawer(
       backgroundColor: cs.surfaceContainerLow,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 18, 16, 4),
-          child: Row(children: [
-            Text('Ncommander', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            const Spacer(),
-            IconButton(icon: const Icon(Icons.settings_outlined), tooltip: tr('Setări', 'Settings'), onPressed: widget.onSettings),
-          ]),
-        ),
+        if (desktop)
+          DeskTitleBar(title: Text(tr('Locații și favorite', 'Locations and bookmarks')))
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 18, 16, 4),
+            child: Row(children: [
+              Text('Ncommander', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              const Spacer(),
+              IconButton(icon: const Icon(Icons.settings_outlined), tooltip: tr('Setări', 'Settings'), onPressed: widget.onSettings),
+            ]),
+          ),
         // On Windows drives, FTP and cloud sit in the bar above each panel;
         // the side list keeps only folders and bookmarks.
         if (!Platform.isWindows) ...[
@@ -120,7 +125,7 @@ class _LocationsDrawerState extends State<LocationsDrawer> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
           child: ListTile(
             dense: true,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(deskR(28))),
             leading: Icon(Icons.add_rounded, color: cs.primary),
             title: Text(tr('Adaugă conexiune', 'Add connection'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: cs.primary)),
             onTap: widget.onAddConn,

@@ -7,6 +7,8 @@ import '../services/sync.dart';
 import '../services/vfs.dart';
 import 'dialogs.dart';
 import 'panel_view.dart' show fmtDeskDate;
+import 'desk.dart';
+import '../core/platform.dart';
 
 /// Synchronize the folders of the two panels: compare, look over what would
 /// happen, change it row by row, start. Returns the steps to run.
@@ -135,7 +137,7 @@ class _SyncPageState extends State<SyncPage> {
       final cs = Theme.of(context).colorScheme;
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: Text(tr('Se șterg ${itemsText(gone.length)}', '${itemsText(gone.length)} will be deleted')),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final r in gone.take(8)) Text(r.isDir ? '${r.rel}/' : r.rel, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -144,7 +146,7 @@ class _SyncPageState extends State<SyncPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Anulează', 'Cancel'))),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
+              style: desktop ? null : FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(tr('Sincronizează și șterge', 'Synchronize and delete')),
             ),
@@ -305,8 +307,8 @@ class _SyncPageState extends State<SyncPage> {
 
     final sameN = rows?.where((r) => r.state == SyncState.same).length ?? 0;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Sincronizare foldere', 'Synchronize folders'), style: const TextStyle(fontSize: 18)),
+      appBar: PageBar(
+        title: Text(tr('Sincronizare foldere', 'Synchronize folders'), style: TextStyle(fontSize: desktop ? 12.8 : 18)),
         actions: [
           if (sameN > 0)
             TextButton(
@@ -343,7 +345,7 @@ class _SyncPageState extends State<SyncPage> {
             ]),
           ),
           Divider(height: 1, color: cs.outlineVariant),
-          Expanded(child: body),
+          Expanded(child: ColoredBox(color: cs.surface, child: body)),
           Container(
             decoration: BoxDecoration(color: cs.surfaceContainer, border: Border(top: BorderSide(color: cs.outlineVariant, width: 0.6))),
             padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),

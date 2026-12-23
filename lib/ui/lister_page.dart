@@ -12,6 +12,7 @@ import '../core/i18n.dart';
 import '../core/text_encoding.dart';
 import '../services/fs.dart';
 import 'widgets.dart';
+import 'desk.dart';
 
 /// Total Commander's Lister (F3) for any file: text of any size (logs of
 /// hundreds of MB open at once, lines are read from disk as they scroll into
@@ -393,7 +394,7 @@ class _ListerPageState extends State<ListerPage> {
     final ctl = TextEditingController();
     final n = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: Text(_hex ? tr('Mergi la offset', 'Go to offset') : tr('Mergi la linia', 'Go to line')),
         content: TextField(
           controller: ctl,
@@ -720,9 +721,9 @@ class _ListerPageState extends State<ListerPage> {
       autofocus: true,
       onKeyEvent: _onKey,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: PageBar(
           titleSpacing: 0,
-          title: Text(widget.title ?? nameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+          title: Text(widget.title ?? nameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
           bottom: _searchBar(cs),
           actions: [
             IconButton(tooltip: tr('Caută (Ctrl+F)', 'Find (Ctrl+F)'), onPressed: _openSearch, icon: const Icon(Icons.search)),
@@ -794,7 +795,7 @@ class _ListerPageState extends State<ListerPage> {
             ),
           ],
         ),
-        body: Column(children: [Expanded(child: SelectionContainer.disabled(child: _body(cs))), _status(cs)]),
+        body: Column(children: [Expanded(child: ColoredBox(color: cs.surface, child: SelectionContainer.disabled(child: _body(cs)))), _status(cs)]),
       ),
     );
   }

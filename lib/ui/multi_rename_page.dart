@@ -10,6 +10,8 @@ import '../models/entry.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
 import '../services/vfs.dart';
+import 'desk.dart';
+import '../core/platform.dart';
 
 /// Total Commander's Multi-Rename Tool (Ctrl+M): masks, counter, search and
 /// replace, case, with a live preview. Returns true when something was renamed.
@@ -191,7 +193,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
     if (failed.isNotEmpty) {
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: Text(tr('Unele nu s-au redenumit', 'Some weren\'t renamed')),
           content: SingleChildScrollView(child: Text(failed.join('\n'))),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
@@ -215,10 +217,10 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          appBar: AppBar(
+          appBar: PageBar(
             toolbarHeight: wide ? 52 : null,
             titleSpacing: wide ? 8 : null,
-            title: Text(tr('Redenumire multiplă', 'Multi-rename'), style: TextStyle(fontSize: wide ? 18 : 20, fontWeight: FontWeight.w600)),
+            title: Text(tr('Redenumire multiplă', 'Multi-rename'), style: TextStyle(fontSize: desktop ? 12.8 : (wide ? 18 : 20), fontWeight: FontWeight.w600)),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 16),
@@ -252,7 +254,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
                     ]),
             ),
             Divider(height: 1, color: cs.outlineVariant),
-            Expanded(child: _preview(cs, wide)),
+            Expanded(child: ColoredBox(color: cs.surface, child: _preview(cs, wide))),
             _actions(cs),
           ]),
         ),
@@ -266,9 +268,9 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
         filled: true,
         fillColor: Theme.of(context).colorScheme.surface,
         suffixIcon: suffix,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(deskR(8)), borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(deskR(8)), borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+        contentPadding: desktop ? const EdgeInsets.symmetric(horizontal: 8, vertical: 9) : const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       );
 
   static const _mono = TextStyle(fontFamily: 'monospace', fontSize: 14);
@@ -277,11 +279,11 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         decoration: BoxDecoration(
           color: cs.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(deskR(12)),
           border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.8),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.3, color: cs.primary)),
+          Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: desktop ? 0 : 0.3, color: desktop ? cs.onSurface : cs.primary)),
           const SizedBox(height: 10),
           ...children,
         ]),
@@ -291,20 +293,20 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
     Widget token(String t, String tip) => Tooltip(
           message: tip,
           child: InkWell(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(deskR(6)),
             onTap: () => _insert(t),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
               decoration: BoxDecoration(
                 color: cs.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(deskR(6)),
                 border: Border.all(color: cs.primary.withValues(alpha: 0.25), width: 0.8),
               ),
               child: Text(t, style: _mono.copyWith(fontSize: 12, color: cs.primary)),
             ),
           ),
         );
-    return _card(cs, tr('MASCĂ', 'MASK'), [
+    return _card(cs, desktop ? tr('Mască', 'Mask') : tr('MASCĂ', 'MASK'), [
       Row(children: [
         Expanded(flex: 3, child: TextField(controller: _name, focusNode: _nameFocus, style: _mono, decoration: _dec(tr('Nume', 'Name')))),
         const SizedBox(width: 8),
@@ -323,7 +325,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
     ]);
   }
 
-  Widget _findReplace(ColorScheme cs) => _card(cs, tr('CAUTĂ ȘI ÎNLOCUIEȘTE', 'FIND AND REPLACE'), [
+  Widget _findReplace(ColorScheme cs) => _card(cs, desktop ? tr('Caută și înlocuiește', 'Find and replace') : tr('CAUTĂ ȘI ÎNLOCUIEȘTE', 'FIND AND REPLACE'), [
         Row(children: [
           Expanded(child: TextField(controller: _search, decoration: _dec(tr('Caută', 'Find')))),
           const SizedBox(width: 8),
@@ -376,7 +378,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
             decoration: _dec(label),
           ),
         );
-    return _card(cs, tr('CONTOR [C]', 'COUNTER [C]'), [
+    return _card(cs, desktop ? tr('Contor [C]', 'Counter [C]') : tr('CONTOR [C]', 'COUNTER [C]'), [
       Row(children: [
         num(_start, tr('Start', 'Start')),
         const SizedBox(width: 6),
@@ -470,14 +472,14 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
             final newName = Text(_new[i],
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, fontWeight: st == _State.change ? FontWeight.w600 : FontWeight.w400, color: color));
+                style: TextStyle(fontSize: desktop ? 12.8 : 14, fontWeight: st == _State.change ? FontWeight.w600 : FontWeight.w400, color: color));
             if (wide) {
               return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: desktop ? 1.5 : 7),
                 child: Row(children: [
                   icon,
                   const SizedBox(width: 12),
-                  Expanded(child: Text(items[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant))),
+                  Expanded(child: Text(items[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: desktop ? 12.8 : 14, color: cs.onSurfaceVariant))),
                   SizedBox(width: 32, child: Icon(Icons.arrow_forward_rounded, size: 16, color: st == _State.change ? cs.primary : cs.outlineVariant)),
                   Expanded(child: newName),
                   const SizedBox(width: 6),

@@ -11,6 +11,7 @@ import '../models/entry.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
 import '../services/store.dart';
+import 'desk.dart';
 
 class MaxWidth extends StatelessWidget {
   const MaxWidth({super.key, required this.child, this.width = 720});
@@ -29,11 +30,11 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+      padding: desktop ? const EdgeInsets.fromLTRB(14, 14, 14, 6) : const EdgeInsets.fromLTRB(16, 20, 16, 6),
       child: Row(children: [
         Expanded(
           child: Text(text,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.primary, fontWeight: FontWeight.w600)),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: desktop ? cs.onSurface : cs.primary, fontWeight: FontWeight.w600)),
         ),
         if (trailing != null) trailing!,
       ]),
@@ -53,7 +54,7 @@ class InfoRow extends StatelessWidget {
     final style = t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()]);
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
+        padding: EdgeInsets.symmetric(vertical: desktop ? 5 : 9),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 110, child: Text(label, style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant))),
           const SizedBox(width: 12),
@@ -81,11 +82,11 @@ class Group extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Material(
-        color: cs.surfaceContainerLow,
+        color: desktop ? cs.surfaceContainerLowest : cs.surfaceContainerLow,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5), width: 0.6),
+          borderRadius: BorderRadius.circular(deskR(16)),
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: desktop ? 1 : 0.5), width: desktop ? 1 : 0.6),
         ),
         child: Padding(padding: padding, child: Column(children: children)),
       ),
@@ -105,14 +106,14 @@ class ColorDot extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        width: 36,
-        height: 36,
+        width: desktop ? 24 : 36,
+        height: desktop ? 24 : 36,
         decoration: BoxDecoration(
           color: color,
-          shape: BoxShape.circle,
-          border: Border.all(color: selected ? cs.onSurface : Colors.transparent, width: 2.5),
+          borderRadius: BorderRadius.circular(deskR(18)),
+          border: Border.all(color: selected ? cs.onSurface : Colors.transparent, width: desktop ? 2 : 2.5),
         ),
-        child: selected ? const Icon(Icons.check, color: Colors.white, size: 18) : null,
+        child: selected ? Icon(Icons.check, color: Colors.white, size: desktop ? 14 : 18) : null,
       ),
     );
   }
@@ -328,6 +329,12 @@ class SheetTitle extends StatelessWidget {
   final String? subtitle;
   @override
   Widget build(BuildContext context) {
+    if (desktop) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: DeskTitleBar(title: Text(subtitle == null ? title : '$title  ·  $subtitle', maxLines: 1, overflow: TextOverflow.ellipsis)),
+      );
+    }
     final t = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),

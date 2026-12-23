@@ -9,6 +9,8 @@ import '../services/vfs_ftp.dart';
 import '../services/vfs_gdrive.dart';
 import '../services/vfs_onedrive.dart';
 import 'widgets.dart';
+import 'desk.dart';
+import '../core/platform.dart';
 
 String _newId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 
@@ -31,7 +33,7 @@ String connSubtitle(Conn c) => switch (c.type) {
 Future<Conn?> addConnection(BuildContext context, {ConnType? type}) async {
   if (!await store.ensureUnlocked()) return null;
   if (!context.mounted) return null;
-  final t = type ?? await showModalBottomSheet<ConnType>(
+  final t = type ?? await showSheet<ConnType>(
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -84,7 +86,9 @@ Future<Conn?> _signIn(BuildContext context, Future<Conn> Function() run) async {
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
-      child: AlertDialog(
+      child: AppDialog(
+        closable: false,
+        title: desktop ? Text(tr('Conectare', 'Sign in')) : null,
         content: ValueListenableBuilder(
           valueListenable: deviceCode,
           builder: (ctx, code, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -127,7 +131,7 @@ Future<Conn?> _signIn(BuildContext context, Future<Conn> Function() run) async {
     if (context.mounted) {
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           icon: Icon(Icons.error_outline, color: Theme.of(ctx).colorScheme.error),
           title: Text(tr('Nu s-a putut conecta', 'Couldn\'t connect')),
           content: Text(remoteError(e)),
@@ -143,7 +147,7 @@ Future<String?> _askClientId(BuildContext context) {
   final ctl = TextEditingController();
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AppDialog(
       icon: const Icon(Icons.key_rounded),
       title: const Text('OneDrive'),
       content: TextField(
@@ -214,7 +218,7 @@ Future<Conn?> editFtp(BuildContext context, [Conn? existing]) async {
         });
       }
 
-      return AlertDialog(
+      return AppDialog(
         icon: const Icon(Icons.dns_outlined),
         title: Text(existing == null ? tr('Server FTP', 'FTP server') : existing.name),
         scrollable: true,
@@ -227,9 +231,8 @@ Future<Conn?> editFtp(BuildContext context, [Conn? existing]) async {
               SizedBox(width: 96, child: TextField(controller: port, keyboardType: TextInputType.number, decoration: dec('Port'))),
               const SizedBox(width: 10),
               Expanded(
-                child: SwitchListTile(
+                child: ToggleTile(
                   contentPadding: EdgeInsets.zero,
-                  dense: true,
                   title: const Text('TLS (FTPS)'),
                   value: tls,
                   onChanged: (v) => set(() => tls = v),
@@ -308,14 +311,14 @@ Future<bool> confirmRemoveConn(BuildContext context, Conn c) async {
   final cs = Theme.of(context).colorScheme;
   final r = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AppDialog(
       icon: Icon(Icons.link_off_rounded, color: cs.error),
       title: Text(tr('Elimini „${c.name}”?', 'Remove "${c.name}"?')),
       content: Text(connSubtitle(c), textAlign: TextAlign.center),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Anulează', 'Cancel'))),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
+          style: desktop ? null : FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(tr('Elimină', 'Remove')),
         ),
@@ -336,7 +339,7 @@ Future<Conn?> ftpConnectDialog(BuildContext context) => showDialog<Conn>(
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         final cs = Theme.of(ctx).colorScheme;
         final ftp = store.conns.where((c) => c.type == ConnType.ftp).toList();
-        return AlertDialog(
+        return AppDialog(
           icon: const Icon(Icons.dns_outlined),
           title: Text(tr('Conectare FTP', 'FTP connect')),
           contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
@@ -351,7 +354,7 @@ Future<Conn?> ftpConnectDialog(BuildContext context) => showDialog<Conn>(
                     for (final (i, c) in ftp.indexed)
                       ListTile(
                         autofocus: i == 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(deskR(12))),
                         leading: Icon(c.tls ? Icons.lock_outline_rounded : Icons.dns_outlined),
                         title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Text(connSubtitle(c), maxLines: 1, overflow: TextOverflow.ellipsis),

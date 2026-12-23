@@ -796,7 +796,7 @@ class _PanelViewState extends State<PanelView> {
   Widget _menu(ColorScheme cs, {Color? color}) {
     PopupMenuItem<PanelAction> item(PanelAction a, IconData icon, String text, {bool? checked}) => PopupMenuItem(
           value: a,
-          height: 44,
+          height: desktop ? 27 : 44,
           child: Row(children: [
             Icon(icon, size: 20, color: cs.onSurfaceVariant),
             const SizedBox(width: 14),

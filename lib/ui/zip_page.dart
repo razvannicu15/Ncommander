@@ -10,6 +10,7 @@ import '../services/native.dart';
 import 'editor_page.dart';
 import 'image_page.dart';
 import 'widgets.dart';
+import 'desk.dart';
 
 /// Browse a ZIP like a folder; open single files or extract everything.
 class ZipPage extends StatefulWidget {
@@ -77,9 +78,9 @@ class _ZipPageState extends State<ZipPage> {
       final k = e.kind;
       final local = Entry(path: dest, name: e.name, isDir: false, size: e.size, modified: e.modified);
       if (k == Kind.image && e.ext != 'svg') {
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ImagePage(images: [local], start: 0)));
+        await Navigator.of(context).push(pageRoute(builder: (_) => ImagePage(images: [local], start: 0)));
       } else if (isTextKind(k)) {
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EditorPage(path: dest)));
+        await Navigator.of(context).push(pageRoute(builder: (_) => EditorPage(path: dest)));
       } else {
         await Native.open(dest, k.mimeFor(e.name));
       }
@@ -104,17 +105,17 @@ class _ZipPageState extends State<ZipPage> {
         setState(() => _prefix = i < 0 ? '' : p.substring(0, i + 1));
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: PageBar(
           titleSpacing: 0,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(nameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+          title: nameAndDetails(
+            Text(nameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
             Text(
               _prefix.isEmpty ? (_items == null ? '…' : '${filesText(_items!.where((i) => !i.isDir).length)} · ${fmtSize(total)}') : '/$_prefix',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
-          ]),
+          ),
           actions: [
             IconButton(
               tooltip: tr('Dezarhivează tot în celălalt panou', 'Extract all to other panel'),

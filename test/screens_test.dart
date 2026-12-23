@@ -15,6 +15,8 @@ import 'package:ncommander/services/store.dart';
 import 'package:ncommander/ui/commander_page.dart';
 import 'package:ncommander/core/platform.dart';
 import 'package:ncommander/ui/sync_page.dart';
+import 'package:ncommander/ui/connections.dart';
+import 'package:ncommander/ui/panel_view.dart';
 import 'package:ncommander/ui/editor_page.dart';
 import 'package:ncommander/ui/lister_page.dart';
 import 'package:ncommander/ui/search_page.dart';
@@ -364,6 +366,24 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
     }
+
+    // Windows over the panels: settings, search, copy, delete, rename, FTP.
+    final s = await commander(t, Brightness.light, left: '', right: 'Download', select: ['Documents', 'Music']);
+    Future<void> window(String name, Future<void> Function() open) async {
+      open();
+      await t.pumpAndSettle();
+      await shot(t, name);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+    }
+
+    await window('33_win_settings', s.openSettings);
+    expect(find.byType(SettingsPage), findsNothing, reason: 'Esc closes it');
+    await window('34_win_copy', () => s.copyMove(false));
+    await window('35_win_delete', () => s.delete());
+    await window('36_win_rename', s.multiRename);
+    await window('37_win_search', () => s.panelAction(s.panels[0], PanelAction.search));
+    await window('38_win_ftp', () => editFtp(s.context));
 
     // Folder sync, wide and on the phone.
     final a = Directory('$home/sync_a')..createSync();

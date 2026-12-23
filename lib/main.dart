@@ -8,6 +8,7 @@ import 'models/panel.dart';
 import 'services/native.dart';
 import 'services/store.dart';
 import 'ui/commander_page.dart';
+import 'ui/desk.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +29,7 @@ class NcommanderApp extends StatelessWidget {
 
   static ThemeData theme(Brightness b) {
     final scheme = buildScheme(baseById(store.base), accentColor(store.accent), b);
-    return ThemeData(
+    final t = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       visualDensity: desktop ? VisualDensity.compact : VisualDensity.standard,
@@ -50,6 +51,7 @@ class NcommanderApp extends StatelessWidget {
         TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
       }),
     );
+    return desktop ? deskTheme(t) : t;
   }
 
   @override

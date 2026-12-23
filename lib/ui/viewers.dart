@@ -18,12 +18,13 @@ import '../core/i18n.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
 import 'editor_page.dart';
+import 'desk.dart';
 
-AppBar _bar(BuildContext context, String path, {List<Widget> extra = const []}) {
+PreferredSizeWidget _bar(BuildContext context, String path, {List<Widget> extra = const []}) {
   final name = nameOf(path);
-  return AppBar(
+  return PageBar(
     titleSpacing: 0,
-    title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+    title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
     actions: [
       ...extra,
       Padding(
@@ -167,7 +168,7 @@ class _CodeViewPageState extends State<CodeViewPage> {
         IconButton(
           tooltip: tr('Editează (F4)', 'Edit (F4)'),
           icon: const Icon(Icons.edit_outlined),
-          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => EditorPage(path: widget.path, edit: true))),
+          onPressed: () => Navigator.of(context).pushReplacement(pageRoute(builder: (_) => EditorPage(path: widget.path, edit: true))),
         ),
       ]),
       body: body,
@@ -341,11 +342,11 @@ class _MediaViewPageState extends State<MediaViewPage> {
         autofocus: true,
         child: Scaffold(
           backgroundColor: Colors.black,
-          appBar: AppBar(
+          appBar: PageBar(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
             titleSpacing: 0,
-            title: Text(nameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17)),
+            title: Text(nameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
           ),
           body: Column(children: [
             Expanded(
@@ -400,7 +401,7 @@ class SvgViewPage extends StatelessWidget {
         TextButton.icon(
           icon: const Icon(Icons.code_rounded, size: 18),
           label: Text(tr('Sursă', 'Source')),
-          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => CodeViewPage(path: path))),
+          onPressed: () => Navigator.of(context).pushReplacement(pageRoute(builder: (_) => CodeViewPage(path: path))),
         ),
       ]),
       body: Container(
