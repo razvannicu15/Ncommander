@@ -201,6 +201,9 @@ class Store extends ChangeNotifier {
         final legacy = await _openAll();
         // Passwords left in clear text by an older version get sealed now.
         if (legacy) await save(notify: false);
+      } else if (Platform.isWindows) {
+        // There from the first start, beside the program.
+        await save(notify: false);
       }
     } catch (_) {
       try {
