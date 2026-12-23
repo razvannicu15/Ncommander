@@ -20,7 +20,9 @@ ThemeData deskTheme(ThemeData base) {
   final cs = base.colorScheme;
   final d = DeskColors.of(cs, store.base);
   final light = cs.brightness == Brightness.light;
-  final text = base.textTheme.bodyMedium!.copyWith(fontSize: 12.8, letterSpacing: 0, height: 1.3, fontWeight: FontWeight.w400, color: cs.onSurface);
+  final text = base.textTheme.bodyMedium!.copyWith(fontSize: 12.8, letterSpacing: 0, height: 1.3, fontWeight: FontWeight.w400, color: cs.onSurface,
+      // Complete, like the localised Material styles, so both can animate into each other.
+      inherit: false, textBaseline: TextBaseline.alphabetic, leadingDistribution: TextLeadingDistribution.even, decoration: TextDecoration.none);
   final face = light ? const Color(0xFFE4E4E4) : cs.surfaceContainerHigh;
   final edge = light ? const Color(0xFFADADAD) : cs.outline;
   final strong = light ? const Color(0xFF2F78B7) : d.hotLine;
