@@ -124,3 +124,40 @@ class DeskColors {
     );
   }
 }
+
+/// Accent drives every coloured role; the background supplies surfaces and text.
+ColorScheme buildScheme(BaseTheme base, Color accent, Brightness b) {
+  final s = b == Brightness.light ? base.light : base.dark;
+  final a = ColorScheme.fromSeed(seedColor: accent, brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.fidelity);
+  final on = Color(s.on), line = Color(s.line);
+  return a.copyWith(
+    surface: Color(s.c[0]),
+    surfaceContainerLowest: Color(s.c[1]),
+    surfaceContainerLow: Color(s.c[2]),
+    surfaceContainer: Color(s.c[3]),
+    surfaceContainerHigh: Color(s.c[4]),
+    surfaceContainerHighest: Color(s.c[5]),
+    surfaceBright: Color(s.c[b == Brightness.light ? 1 : 5]),
+    surfaceDim: Color(s.c[b == Brightness.light ? 5 : 1]),
+    onSurface: on,
+    onSurfaceVariant: Color(s.onVariant),
+    outlineVariant: line,
+    outline: Color.lerp(line, on, 0.35),
+    surfaceTint: Colors.transparent,
+  );
+}
+
+/// Old single-theme ids map onto a background + accent pair.
+(String, String) migrateTheme(String old) => switch (old) {
+      'ocean' => ('slate', 'teal'),
+      'graphite' => ('graphite', 'blue'),
+      'forest' => ('sage', 'green'),
+      'dusk' => ('ink', 'violet'),
+      'nord' => ('nord', 'blue'),
+      'black' => ('oled', 'teal'),
+      _ => ('paper', 'amber'),
+    };
+
+/// Header colour of the active panel: a clear wash of the accent.
+Color activeHeader(ColorScheme cs) =>
+    Color.alphaBlend(cs.primary.withValues(alpha: cs.brightness == Brightness.light ? 0.17 : 0.24), cs.surfaceContainer);
