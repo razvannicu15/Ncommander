@@ -452,6 +452,9 @@ void main() {
     await t.tap(find.text('Panouri'));
     await t.pumpAndSettle();
     await shot(t, '39_win_settings_dark');
+    await t.tap(find.text('Despre').first);
+    await t.pumpAndSettle();
+    await shot(t, '39c_win_about_dark');
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     await t.tap(find.text('Fișiere').first);

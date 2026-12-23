@@ -256,6 +256,8 @@ jobs:
           gh release view latest -R "$REPO" >/dev/null 2>&1 || \
             gh release create latest -R "$REPO" --target "$GITHUB_SHA" --latest \
               --title "Ncommander - ultima versiune" --notes "Build automat." || true
+          # The version people have now, for the check after publishing.
+          mkdir -p previous && gh release download latest -R "$REPO" -p Ncommander-setup.exe -D previous || true
           gh release upload latest Ncommander-windows.zip Ncommander-setup.exe -R "$REPO" --clobber
 
       - uses: actions/upload-artifact@v4
@@ -266,6 +268,12 @@ jobs:
             Ncommander-setup.exe
           retention-days: 3
           compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previous-setup
+          path: previous/
+          retention-days: 3
+          if-no-files-found: ignore
 
   # Only when both systems built and passed their tests: the page, the
   # packages and version.json, which every installed copy reads at start.
@@ -281,6 +289,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: packages
+          pattern: '[aw]*'
           merge-multiple: true
       - name: version.json and page
         run: |
@@ -312,3 +321,21 @@ jobs:
           local-dir: ./out/site/
           server-dir: ./
           timeout: 120000
+
+  # The previous version finds the one just published and updates itself.
+  update-check:
+    name: Automatic update, for real
+    needs: site
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: previous-setup
+          path: previous
+      - shell: pwsh
+        run: ./tool/test_online.ps1 -Setup previous\Ncommander-setup.exe -Build $(100 + $env:GITHUB_RUN_NUMBER) -Out shots
+      - if: always()
+        continue-on-error: true
+        shell: bash
+        run: gh release upload screens shots/*.png -R "$REPO" --clobber
