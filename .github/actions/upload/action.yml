@@ -62,3 +62,14 @@ runs:
         local-dir: ./out/site/
         server-dir: ./
         timeout: 120000
+    # What visitors and the program get must be what was tested.
+    - shell: bash
+      run: |
+        U=https://noraz.ro/ncommander
+        curl -fsS -A Ncommander "$U/version.json?t=$(date +%s)" -o live.json
+        cmp live.json out/site/version.json
+        for k in windows installer android; do
+          curl -fsS -A Ncommander -o pkg "$U/$(jq -r .$k.file live.json)"
+          test "$(sha256sum pkg | cut -d' ' -f1)" = "$(jq -r .$k.sha256 live.json)"
+          echo "OK    $k from noraz.ro"
+        done
