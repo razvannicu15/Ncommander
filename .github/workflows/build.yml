@@ -298,29 +298,12 @@ jobs:
       - name: No server set
         if: env.FTP_SERVER == ''
         run: echo "::notice::FTP_SERVER / FTP_USERNAME / FTP_PASSWORD are not set, so noraz.ro was not updated."
-      # Packages first, then the files that point to them.
-      - name: Upload packages
-        if: env.FTP_SERVER != ''
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+      - if: env.FTP_SERVER != ''
+        uses: ./.github/actions/upload
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          local-dir: ./out/files/
-          server-dir: ./files/
-          timeout: 120000
-      - name: Upload page
-        if: env.FTP_SERVER != ''
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          local-dir: ./out/site/
-          server-dir: ./
-          timeout: 120000
 
   # The previous version finds the one just published and updates itself.
   update-check:

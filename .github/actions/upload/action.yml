@@ -1,0 +1,64 @@
+name: Upload to noraz.ro
+description: Sends out/files, then out/site to the FTP account's folder.
+inputs:
+  server: {required: true}
+  username: {required: true}
+  password: {required: true}
+runs:
+  using: composite
+  steps:
+    # Accepts the address however it was pasted (ftp://…/, spaces, :21).
+    - id: host
+      shell: bash
+      env:
+        RAW: ${{ inputs.server }}
+        USERNAME: ${{ inputs.username }}
+      run: |
+        python3 - <<'PY'
+        import os, re, socket
+        raw = os.environ["RAW"]
+        h = re.sub(r"^\w+://", "", raw.strip().strip("\"'")).split("/")[0]
+        h = h.rsplit("@", 1)[-1]
+        h = re.sub(r":\d+$", "", h).strip()
+        print(f"::add-mask::{h}")
+        def found(x):
+            try:
+                socket.getaddrinfo(x, 21); return True
+            except OSError:
+                return False
+        def answers(x):
+            try:
+                with socket.create_connection((x, 21), 10) as s:
+                    s.settimeout(10); return s.recv(80)[:3].decode("ascii", "replace")
+            except OSError as e:
+                return type(e).__name__
+        ok = found(h)
+        print("address cleaned up:", h != raw)
+        print("shape: has @", "@" in raw, "| scheme", "://" in raw, "| inner space", " " in raw.strip(), "| dots", h.count("."), "| same as user name", raw.strip() == os.environ["USERNAME"].strip())
+        print("user name has @:", "@" in os.environ["USERNAME"])
+        print("address exists:", ok, "| port 21:", answers(h) if ok else "-")
+        for x in ("ftp.noraz.ro", "noraz.ro"):
+            print(x, "exists:", found(x), "| port 21:", answers(x) if found(x) else "-")
+        if not ok:
+            print("::error::The address in FTP_SERVER does not exist."); raise SystemExit(1)
+        open(os.environ["GITHUB_OUTPUT"], "a").write(f"host={h}\n")
+        PY
+    # Packages first, then the files that point to them.
+    - uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+      with:
+        server: ${{ steps.host.outputs.host }}
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}
+        protocol: ftps
+        local-dir: ./out/files/
+        server-dir: ./files/
+        timeout: 120000
+    - uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+      with:
+        server: ${{ steps.host.outputs.host }}
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}
+        protocol: ftps
+        local-dir: ./out/site/
+        server-dir: ./
+        timeout: 120000

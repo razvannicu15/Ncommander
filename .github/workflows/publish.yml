@@ -1,0 +1,27 @@
+name: Publish to noraz.ro (without building)
+
+# The packages already in the "latest" release go to the site again.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Packages from the release
+        run: |
+          gh release download latest -R "$REPO" -D packages
+          python3 tool/make_site.py $(jq .build packages/version.json) $(jq -r .date packages/version.json) packages
+          # They must be the ones that were tested together.
+          for k in windows installer android; do test "$(jq -r .$k.sha256 packages/version.json)" = "$(jq -r .$k.sha256 out/site/version.json)"; done
+      - uses: ./.github/actions/upload
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
