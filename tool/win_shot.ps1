@@ -176,8 +176,8 @@ $sh.SendKeys("{HOME}{ENTER}")
 Start-Sleep -Seconds 2
 Shot "win_12_zip_out"
 # Picture viewer, the next picture, and the preview in the other panel.
-$sh.SendKeys("{HOME}")
-for ($i = 0; $i -lt 14; $i++) { [W]::Keys(0x28) }
+$sh.SendKeys("{HOME}{DOWN 14}")
+Start-Sleep -Seconds 1
 $sh.SendKeys("{F3}")
 Start-Sleep -Seconds 3
 Shot "win_15_viewer"
@@ -188,6 +188,8 @@ Start-Sleep -Seconds 2
 Shot "win_16_preview"
 [W]::Keys(0x11, 0x51)
 [W]::Keys(0x11, 0x10, 0x70)
+Start-Sleep -Seconds 1
+$sh.SendKeys("{END}")
 Start-Sleep -Seconds 4
 Shot "win_17_grid"
 [W]::Keys(0x11, 0x70)

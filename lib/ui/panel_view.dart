@@ -998,7 +998,10 @@ class _PanelViewState extends State<PanelView> {
     final sel = p.selected.contains(e.path);
     final cur = e.name == p.cursor && _showCursor;
     final image = e.kind == Kind.image && e.ext != 'svg' && !p.remote;
-    final icon = Center(child: EntryIcon(e, size: 52 * dz + 10, selected: sel, solid: true));
+    final icon = Center(
+        child: desktop && e.isDir
+            ? Icon(Icons.folder_rounded, size: 68, color: const Color(0xFFE5A823).withValues(alpha: e.hidden ? 0.5 : 1))
+            : EntryIcon(e, size: 52 * dz + 10, selected: sel, solid: true));
     return Material(
       color: Colors.transparent,
       child: InkWell(

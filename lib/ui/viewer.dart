@@ -528,9 +528,9 @@ class _PictureViewState extends State<PictureView> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.image_not_supported_outlined, size: 44, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
           const SizedBox(height: 12),
-          Text(tr('Windows nu are o previzualizare pentru .$_ext', 'Windows has no preview for .$_ext')),
+          Text(plainImages.contains(_ext) ? tr('Imaginea e deteriorată sau goală', 'The picture is damaged or empty') : tr('Windows nu are o previzualizare pentru .$_ext', 'Windows has no preview for .$_ext')),
           const SizedBox(height: 4),
-          Text(tr('Apare dacă instalezi programul care creează acest tip de fișier', 'It shows up once the program that makes this type is installed'),
+          if (!plainImages.contains(_ext)) Text(tr('Apare dacă instalezi programul care creează acest tip de fișier', 'It shows up once the program that makes this type is installed'),
               style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant)),
           const SizedBox(height: 16),
           Wrap(spacing: 8, children: [
@@ -678,7 +678,7 @@ class _InfoPanelState extends State<_InfoPanel> {
             if (shot.isNotEmpty) row(tr('Expunere', 'Exposure'), shot),
             photo('gps', tr('Locație', 'Location')),
           ].nonNulls,
-          if (!isRemote(e.path)) row(tr('Folder', 'Folder'), parentOf(e.path)),
+          if (!isRemote(e.path)) row(tr('Folder', 'Folder'), Platform.isWindows ? parentOf(e.path).replaceAll('/', r'\') : parentOf(e.path)),
         ]),
       ),
     );

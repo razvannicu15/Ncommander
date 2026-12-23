@@ -1,6 +1,7 @@
 // Renders the main screens to PNG for visual review (CI uploads them).
 // Runs only when SCREEN_FONTS points to a folder with Roboto *.ttf files.
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -386,6 +387,17 @@ void main() {
     await window('37_win_search', () => s.panelAction(s.panels[0], PanelAction.search));
     await window('38_win_ftp', () => editFtp(s.context));
     // The viewer on a photo, and the preview in the other panel.
+    await t.runAsync(() async {
+      for (final (i, c) in const [Color(0xFF3F7CC4), Color(0xFFDE8A3C), Color(0xFF3E9A78)].indexed) {
+        final rec = ui.PictureRecorder();
+        ui.Canvas(rec)
+          ..drawRect(const Rect.fromLTWH(0, 0, 1600, 1000), Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 1000), [c, const Color(0xFFF4E7D2)]))
+          ..drawCircle(const Offset(1180, 300), 120, Paint()..color = const Color(0xFFFFF6DC))
+          ..drawPath(Path()..addPolygon(const [Offset(0, 1000), Offset(420, 430), Offset(800, 860), Offset(1080, 560), Offset(1600, 1000)], true), Paint()..color = const Color(0xCC24384F));
+        final img = await rec.endRecording().toImage(1600, 1000);
+        File('$home/DCIM/Camera/A${i + 1}_munte.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      }
+    });
     final pics = await commander(t, Brightness.light, left: 'DCIM/Camera', right: 'Download');
     pics.panels[0].setCursor(pics.panels[0].entries.firstWhere((e) => !e.isDir).name);
     await t.runAsync(() async {
@@ -405,7 +417,7 @@ void main() {
     expect(find.byType(ViewerPage), findsNothing);
     await t.runAsync(() async {
       pics.togglePreview();
-      pics.panels[1].setView(grid: true);
+      pics.panels[0].setView(grid: true);
       for (var i = 0; i < 14; i++) {
         await t.pump(const Duration(milliseconds: 60));
         await Future<void>.delayed(const Duration(milliseconds: 90));

@@ -280,7 +280,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       toast(context, tr('Copiază întâi arhiva pe disc (F5)', 'Copy the archive to a disk first (F5)'), icon: Icons.info_outline);
       return;
     }
-    final zips = _sel.where((e) => e.ext == 'zip').toList();
+    final under = cur.cursorEntry;
+    final zips = (cur.hasSelection ? _sel : [if (under != null) under]).where((e) => !e.isDir && e.ext == 'zip').toList();
     if (zips.isEmpty) {
       toast(context, tr('Pune cursorul pe o arhivă ZIP', 'Put the cursor on a ZIP archive'), icon: Icons.info_outline);
       return;
