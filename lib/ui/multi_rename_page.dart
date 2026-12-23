@@ -462,7 +462,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
             final st = _states[i];
             final bad = st == _State.clash || st == _State.invalid;
             final color = bad ? cs.error : (st == _State.same ? cs.onSurfaceVariant : cs.onSurface);
-            final icon = Icon(items[i].isDir ? Icons.folder_rounded : Icons.insert_drive_file_outlined, size: 18, color: cs.onSurfaceVariant);
+            final icon = Icon(items[i].isDir ? Icons.folder_rounded : Icons.insert_drive_file_outlined, size: 18, color: desktop && items[i].isDir ? const Color(0xFFE5A823) : cs.onSurfaceVariant);
             final status = bad
                 ? Tooltip(
                     message: st == _State.clash ? tr('Numele există deja', 'Name already exists') : tr('Nume nepermis', 'Name not allowed'),

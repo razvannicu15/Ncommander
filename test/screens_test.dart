@@ -385,6 +385,13 @@ void main() {
     await window('37_win_search', () => s.panelAction(s.panels[0], PanelAction.search));
     await window('38_win_ftp', () => editFtp(s.context));
 
+    final dark = await commander(t, Brightness.dark, left: '', right: 'Download', select: ['Documents', 'Music']);
+    dark.openSettings();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Panouri'));
+    await t.pumpAndSettle();
+    await shot(t, '39_win_settings_dark');
+
     // Folder sync, wide and on the phone.
     final a = Directory('$home/sync_a')..createSync();
     final c = Directory('$home/sync_b')..createSync();
@@ -408,6 +415,7 @@ void main() {
     });
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('css/site.css'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
     await shot(t, '31_sync_desktop');
     desktopOverride = null;
     store
@@ -419,6 +427,7 @@ void main() {
       await Future<void>.delayed(const Duration(seconds: 1));
     });
     await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(seconds: 1));
     await shot(t, '32_sync_phone');
     a.deleteSync(recursive: true);
     c.deleteSync(recursive: true);

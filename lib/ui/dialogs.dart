@@ -515,6 +515,7 @@ Future<String?> askPassword(BuildContext context, {required String title, String
               decoration: InputDecoration(
                 labelText: tr('Parola principală', 'Master password'),
                 errorText: confirm ? null : err,
+                suffixIconConstraints: deskSuffix,
                 suffixIcon: IconButton(
                   icon: Icon(hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                   onPressed: () => set(() => hide = !hide),

@@ -14,6 +14,12 @@ import '../services/store.dart';
 /// Corner radius: almost square on the desktop.
 double deskR(double mobile) => desktop ? 2 : mobile;
 
+/// Light veil over the panels behind a window: they stay readable, as in TC.
+const deskBarrier = Color(0x22000000);
+
+/// Keeps a field with a button in it as low as the others.
+BoxConstraints? get deskSuffix => desktop ? const BoxConstraints(minWidth: 32, minHeight: 26) : null;
+
 TextStyle get titleText => TextStyle(fontSize: desktop ? 12.8 : 17);
 
 ThemeData deskTheme(ThemeData base) {
@@ -58,7 +64,7 @@ ThemeData deskTheme(ThemeData base) {
       OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: c, width: w));
 
   return base.copyWith(
-    scaffoldBackgroundColor: cs.surfaceContainer,
+    dialogTheme: base.dialogTheme.copyWith(barrierColor: deskBarrier),
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -145,7 +151,7 @@ ThemeData deskTheme(ThemeData base) {
       textStyle: text,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3), side: BorderSide(color: cs.outlineVariant)),
     ),
-    drawerTheme: const DrawerThemeData(shape: RoundedRectangleBorder(), width: 290),
+    drawerTheme: const DrawerThemeData(shape: RoundedRectangleBorder(), width: 290, scrimColor: deskBarrier),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 400),
       textStyle: text.copyWith(fontSize: 12),
@@ -354,7 +360,7 @@ Route<T> pageRoute<T>({required WidgetBuilder builder, Size? window}) {
   if (!desktop) return MaterialPageRoute<T>(builder: builder);
   return PageRouteBuilder<T>(
     opaque: window == null,
-    barrierColor: window == null ? null : const Color(0x33000000),
+    barrierColor: window == null ? null : deskBarrier,
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration.zero,
     pageBuilder: (context, _, __) {
@@ -368,7 +374,13 @@ Route<T> pageRoute<T>({required WidgetBuilder builder, Size? window}) {
             padding: const EdgeInsets.all(1),
             decoration: _windowBox(Theme.of(context).colorScheme),
             // The page lays itself out for its window, not for the whole app.
-            child: MediaQuery(data: MediaQuery.of(context).copyWith(size: size), child: Builder(builder: builder)),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: size),
+              child: Theme(
+                data: Theme.of(context).copyWith(scaffoldBackgroundColor: Theme.of(context).colorScheme.surfaceContainer),
+                child: Builder(builder: builder),
+              ),
+            ),
           ),
         );
       });

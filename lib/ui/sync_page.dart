@@ -262,6 +262,7 @@ class _SyncPageState extends State<SyncPage> {
         isDense: true,
         labelText: tr('Ignoră', 'Ignore'),
         hintText: 'node_modules; .git; *.log',
+        suffixIconConstraints: deskSuffix,
         suffixIcon: IconButton(tooltip: tr('Compară din nou', 'Compare again'), icon: const Icon(Icons.refresh_rounded), onPressed: _compare),
       ),
     );

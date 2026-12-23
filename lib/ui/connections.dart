@@ -203,7 +203,7 @@ Future<Conn?> editFtp(BuildContext context, [Conn? existing]) async {
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       final cs = Theme.of(ctx).colorScheme;
       InputDecoration dec(String label, {Widget? suffix, String? hint}) =>
-          InputDecoration(labelText: label, hintText: hint, isDense: true, suffixIcon: suffix);
+          InputDecoration(labelText: label, hintText: hint, isDense: true, suffixIcon: suffix, suffixIconConstraints: deskSuffix);
       Future<void> test() async {
         if (host.text.trim().isEmpty) return;
         set(() {
