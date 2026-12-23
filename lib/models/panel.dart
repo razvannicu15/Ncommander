@@ -198,7 +198,46 @@ class Panel extends ChangeNotifier {
   bool get hasSelection => selected.isNotEmpty;
 
   List<Entry> get selectedEntries => entries.where((e) => selected.contains(e.path)).toList();
-  int get selectedBytes => selectedEntries.fold(0, (s, e) => s + (e.isDir ? 0 : e.size));
+  int get selectedBytes => selectedEntries.fold(0, (s, e) => s + (e.isDir ? dirSizes[e.path] ?? 0 : e.size));
+  int get allBytes => entries.fold(0, (s, e) => s + (e.isDir ? dirSizes[e.path] ?? 0 : e.size));
+  /// Folder sizes worked out so far (Space, "Folder sizes"), by path.
+  final Map<String, int> dirSizes = {};
+  final Set<String> measuring = {};
+
+  /// Size of a folder with everything in it, local or on a server.
+  Future<void> measureDir(Entry e) async {
+    if (!e.isDir || dirSizes.containsKey(e.path) || !measuring.add(e.path)) return;
+    final at = path;
+    notifyListeners();
+    int? size;
+    try {
+      size = isRemote(e.path) ? await _remoteSize(e, () => path == at) : (await measure([e.path])).bytes;
+    } catch (_) {}
+    measuring.remove(e.path);
+    if (path == at && size != null) dirSizes[e.path] = size;
+    notifyListeners();
+  }
+
+  /// All the folders shown, one after another.
+  Future<void> measureAll() async {
+    final at = path;
+    for (final e in entries.where((e) => e.isDir).toList()) {
+      if (path != at) return;
+      await measureDir(e);
+    }
+  }
+
+  static Future<int> _remoteSize(Entry dir, bool Function() wanted) async {
+    final v = vfsFor(dir.path);
+    if (v == null) return 0;
+    var sum = 0;
+    for (final e in await v.list(dir.path)) {
+      if (!wanted()) return sum;
+      sum += e.isDir ? await _remoteSize(e, wanted) : e.size;
+    }
+    return sum;
+  }
+
   int get fileCount => entries.where((e) => !e.isDir).length;
   int get dirCount => entries.where((e) => e.isDir).length;
 
@@ -245,6 +284,7 @@ class Panel extends ChangeNotifier {
       error = r.error;
     }
     loading = false;
+    dirSizes.clear();
     if (!keepSelection) {
       selected.clear();
     } else {

@@ -14,6 +14,16 @@ String fmtSize(int bytes) {
   return '${isEn ? s : s.replaceAll('.', ',')} ${units[i]}';
 }
 
+/// "45 s", "3 min 20 s", "1 h 5 min".
+String fmtDuration(Duration d) {
+  final s = d.inSeconds;
+  if (s < 60) return '$s s';
+  if (s < 600) return s % 60 == 0 ? '${s ~/ 60} min' : '${s ~/ 60} min ${s % 60} s';
+  if (s < 3600) return '${(s / 60).round()} min';
+  final m = d.inMinutes % 60;
+  return m == 0 ? '${d.inHours} h' : '${d.inHours} h $m min';
+}
+
 /// Exact byte count with thousands separators: 1 234 567.
 String fmtBytesExact(int bytes) {
   final s = bytes.toString();

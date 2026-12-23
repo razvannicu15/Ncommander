@@ -53,7 +53,7 @@ class OneDriveVfs extends Vfs {
   Future<HttpResult> _req(String method, String url, {Object? json}) async {
     for (var i = 0; i < 2; i++) {
       final t = await _getToken(fresh: i > 0);
-      final r = await Http.send(method, Uri.parse(url), headers: {'Authorization': 'Bearer $t'}, json: json);
+      final r = await Http.patiently(method, () => Http.send(method, Uri.parse(url), headers: {'Authorization': 'Bearer $t'}, json: json));
       if (r.status == 401 && i == 0) continue;
       if (!r.ok) throw RemoteException(r.error, status: r.status);
       return r;
@@ -77,13 +77,13 @@ class OneDriveVfs extends Vfs {
       name: name,
       isDir: isDir,
       size: isDir ? 0 : (f['size'] as num?)?.toInt() ?? 0,
-      modified: DateTime.tryParse('${f['lastModifiedDateTime']}')?.toLocal() ?? DateTime(1970),
+      modified: DateTime.tryParse('${(f['fileSystemInfo'] as Map?)?['lastModifiedDateTime'] ?? f['lastModifiedDateTime']}')?.toLocal() ?? DateTime(1970),
       id: f['id'] as String?,
       mime: (f['file'] as Map?)?['mimeType'] as String?,
     );
   }
 
-  static const _select = r'$select=id,name,size,folder,file,package,lastModifiedDateTime';
+  static const _select = r'$select=id,name,size,folder,file,package,lastModifiedDateTime,fileSystemInfo';
 
   @override
   Future<List<Entry>> list(String path) async {
@@ -139,7 +139,7 @@ class OneDriveVfs extends Vfs {
   }
 
   @override
-  Future<void> download(Entry e, String localPath, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> download(Entry e, String localPath, OnBytes onBytes, Cancelled cancelled) async {
     final id = await _idOf(e);
     for (var i = 0; i < 2; i++) {
       final t = await _getToken(fresh: i > 0);
@@ -154,7 +154,25 @@ class OneDriveVfs extends Vfs {
   }
 
   @override
-  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, Cancelled cancelled) =>
+      uploadTimed(localPath, dir, name, File(localPath).lastModifiedSync(), onBytes, cancelled);
+
+  /// QuickXorHash is the one checksum every OneDrive (personal, work) keeps.
+  @override
+  List<String> get hashes => const ['quickxor'];
+  @override
+  bool get keepsTime => true;
+
+  @override
+  Future<String?> hash(Entry e, String algo) async {
+    if (algo != 'quickxor') return null;
+    final r = await _req('GET', '$_graph/me/drive/items/${await _idOf(e)}?\$select=id,file');
+    final h = ((r.json['file'] as Map?)?['hashes'] as Map?)?['quickXorHash'];
+    return h is String && h.isNotEmpty ? hexOf(base64Decode(h)) : null;
+  }
+
+  @override
+  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, Cancelled cancelled) async {
     final f = File(localPath);
     final size = await f.length();
     final target = _item(join(dir, name));
@@ -165,7 +183,10 @@ class OneDriveVfs extends Vfs {
       return;
     }
     final s = await _req('POST', '$target/createUploadSession', json: {
-      'item': {'@microsoft.graph.conflictBehavior': 'replace'},
+      'item': {
+        '@microsoft.graph.conflictBehavior': 'replace',
+        'fileSystemInfo': {'lastModifiedDateTime': '${time.toUtc().toIso8601String().split('.').first}Z'},
+      },
     });
     final url = s.json['uploadUrl'] as String?;
     if (url == null) throw RemoteException('OneDrive: upload session');
@@ -210,6 +231,23 @@ String _rand(int n) {
   return List.generate(n, (_) => chars[r.nextInt(chars.length)]).join();
 }
 
+/// Microsoft's codes in plain words (the code stays, for searching).
+String _signInError(String e) {
+  final code = RegExp(r'AADSTS\d+').firstMatch(e)?.group(0) ?? '';
+  String? msg;
+  if (const {'AADSTS65001', 'AADSTS90094', 'AADSTS90095', 'AADSTS900941', 'AADSTS900944'}.contains(code)) {
+    msg = tr('Contul de firmă / școală cere aprobarea administratorului. Conturile Microsoft personale nu au nevoie de ea.',
+        'This work / school account needs its administrator\'s approval. Personal Microsoft accounts don\'t.');
+  } else if (code == 'AADSTS50011') {
+    msg = tr('Adresa de întoarcere nu e trecută în înregistrarea Azure a aplicației.', 'The redirect address is missing from the app\'s Azure registration.');
+  } else if (code == 'AADSTS50020' || code == 'AADSTS700016') {
+    msg = tr('Înregistrarea Azure nu acceptă acest tip de cont.', 'The Azure registration doesn\'t accept this kind of account.');
+  } else if (e.contains('access_denied')) {
+    msg = tr('Accesul nu a fost acordat.', 'Access wasn\'t granted.');
+  }
+  return msg == null ? e : (code.isEmpty ? msg : '$msg ($code)');
+}
+
 /// Sign-in in the browser (OAuth code + PKCE); returns (account name, refresh token).
 Future<(String, String)> connectOneDrive(String clientId) async {
   final verifier = _rand(64);
@@ -240,7 +278,7 @@ Future<(String, String)> connectOneDrive(String clientId) async {
     q = Uri.parse(await back).queryParameters;
     redirect = redirectUri;
   }
-  if (q['error'] != null) throw RemoteException(q['error_description'] ?? q['error']!);
+  if (q['error'] != null) throw RemoteException(_signInError(q['error_description'] ?? q['error']!));
   if (q['state'] != state || q['code'] == null) throw RemoteException(tr('Autentificare anulată', 'Sign-in cancelled'));
   final r = await Http.send('POST', Uri.parse('$_login/token'), form: {
     'client_id': clientId,
@@ -250,10 +288,11 @@ Future<(String, String)> connectOneDrive(String clientId) async {
     'code_verifier': verifier,
     'scope': _scope,
   });
-  if (!r.ok) throw RemoteException(r.error);
+  if (!r.ok) throw RemoteException(_signInError(r.error));
   final access = r.json['access_token'] as String;
   final refresh = r.json['refresh_token'] as String? ?? '';
   final me = await Http.send('GET', Uri.parse('$_graph/me/drive?\$select=owner,driveType'), headers: {'Authorization': 'Bearer $access'});
+  if (!me.ok) throw RemoteException(_signInError(me.error));
   final owner = ((me.json['owner'] as Map?)?['user'] as Map?)?['displayName'] as String?;
   return (owner ?? 'OneDrive', refresh);
 }

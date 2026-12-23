@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,7 @@ import 'package:ncommander/core/format.dart';
 import 'package:ncommander/core/i18n.dart';
 import 'package:ncommander/models/entry.dart';
 import 'package:ncommander/services/fs.dart';
+import 'package:ncommander/services/sync.dart';
 import 'package:ncommander/core/text_encoding.dart';
 
 late Directory tmp;
@@ -267,6 +269,101 @@ void main() {
     expect(await localHash(f.path, 'md5'), '900150983cd24fb0d6963f7d28e17f72');
     expect(await localHash(f.path, 'sha1'), 'a9993e364706816aba3e25717850c26c9cd0d89d');
     expect(await localHash(f.path, 'crc32'), '352441c2');
+    d.deleteSync(recursive: true);
+  });
+
+  group('folder sync', () {
+    late Directory d;
+    late String l, r;
+    final t0 = DateTime(2026, 5, 1, 12), t1 = DateTime(2026, 5, 2, 12);
+    void put(String p, String text, DateTime t) => File(p)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(text)
+      ..setLastModifiedSync(t);
+    setUp(() {
+      d = Directory.systemTemp.createTempSync('ncsync');
+      l = '${d.path}/l';
+      r = '${d.path}/r';
+      put('$l/same.txt', 'x', t0);
+      put('$r/same.txt', 'x', t0);
+      put('$l/touched.txt', 'same bytes', t1); // other date, same content
+      put('$r/touched.txt', 'same bytes', t0);
+      put('$l/sub/new.txt', 'new!', t1);
+      put('$r/sub/new.txt', 'old', t0);
+      put('$l/sub/back.txt', 'old', t0);
+      put('$r/sub/back.txt', 'newer', t1);
+      put('$l/only/a.txt', 'a', t0);
+      put('$r/gone.txt', 'g', t0);
+      put('$l/node_modules/big.js', 'b', t0);
+    });
+    tearDown(() => d.deleteSync(recursive: true));
+
+    test('compares by content, not only by date', () async {
+      final rows = {for (final x in await compareFolders(l, r, skip: 'node_modules')) x.rel: x.state};
+      expect(rows, {
+        'same.txt': SyncState.same,
+        'touched.txt': SyncState.same,
+        'sub/new.txt': SyncState.newerLeft,
+        'sub/back.txt': SyncState.newerRight,
+        'only': SyncState.onlyLeft,
+        'gone.txt': SyncState.onlyRight,
+      });
+    });
+
+    Future<Job> run(SyncMode m, bool mirror) async {
+      final rows = await compareFolders(l, r, skip: 'node_modules');
+      for (final x in rows) {
+        x.act = syncDefault(x.state, m, mirror: mirror);
+      }
+      final j = Job(JobKind.sync, const [])..steps = [for (final x in rows) if (x.step != null) x.step!];
+      await FileOps((_) async => fail('sync must not ask')).run(j);
+      expect(j.errors, isEmpty);
+      return j;
+    }
+
+    test('update never deletes or goes back to an older file', () async {
+      await run(SyncMode.toRight, false);
+      expect(File('$r/sub/new.txt').readAsStringSync(), 'new!');
+      expect(File('$r/sub/back.txt').readAsStringSync(), 'newer');
+      expect(File('$r/only/a.txt').existsSync(), isTrue);
+      expect(File('$r/gone.txt').existsSync(), isTrue);
+    });
+
+    test('both ways', () async {
+      await run(SyncMode.both, false);
+      expect(File('$l/sub/back.txt').readAsStringSync(), 'newer');
+      expect(File('$l/gone.txt').existsSync(), isTrue);
+      expect((await compareFolders(l, r, skip: 'node_modules')).every((x) => x.state == SyncState.same || x.isDir), isTrue);
+    });
+
+    test('exact copy', () async {
+      await run(SyncMode.toRight, true);
+      expect(File('$r/gone.txt').existsSync(), isFalse);
+      expect(File('$r/sub/back.txt').readAsStringSync(), 'old');
+    });
+  });
+
+  test('OneDrive QuickXorHash', () async {
+    String h(List<int> b) => base64Encode((QuickXor()..add(b)).finish());
+    expect(h([0x4a]), 'SgAAAAAAAAAAAAAAAQAAAAAAAAA=');
+    expect(h('hello world'.codeUnits), 'aCgDG9jwBhDc4Q1yawMZAAAAAAA=');
+    final q = QuickXor()
+      ..add('hello'.codeUnits)
+      ..add(' world'.codeUnits);
+    expect(base64Encode(q.finish()), h('hello world'.codeUnits));
+  });
+
+  test('a paused copy waits, then finishes', () async {
+    final d = Directory.systemTemp.createTempSync('ncp');
+    File('${d.path}/a').writeAsBytesSync(List.filled(3 << 20, 7));
+    Directory('${d.path}/to').createSync();
+    final j = Job(JobKind.copy, ['${d.path}/a'], target: '${d.path}/to')..pause();
+    final run = FileOps((_) async => fail('no question')).run(j);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(File('${d.path}/to/a').existsSync(), isFalse);
+    j.resume();
+    await run;
+    expect(File('${d.path}/to/a').lengthSync(), 3 << 20);
     d.deleteSync(recursive: true);
   });
 }

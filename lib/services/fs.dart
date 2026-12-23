@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 
@@ -12,6 +13,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../models/entry.dart';
 import 'remote_ops.dart';
+import 'vfs.dart';
 import 'win.dart';
 
 /// Path helpers. Local paths are POSIX; remote ones look like
@@ -143,7 +145,15 @@ void _measure(String path, TreeStats s) {
 
 // ---------------------------------------------------------------- jobs
 
-enum JobKind { copy, move, delete, zip, extract }
+enum JobKind { copy, move, delete, zip, extract, sync }
+
+/// One step of a folder synchronization: copy [src] into folder [dstDir],
+/// or remove [src] (dstDir null) because the other side doesn't have it.
+class SyncStep {
+  const SyncStep(this.src, this.dstDir);
+  final Entry src;
+  final String? dstDir;
+}
 
 /// skipSame: identical files are skipped, different ones replaced, no questions.
 enum ConflictAction { overwrite, skip, rename, cancel, skipSame }
@@ -192,7 +202,7 @@ Future<bool> sameContent(String a, String b) => Isolate.run(() {
       }
     });
 
-/// Lowercase hex checksum of a local file: "crc32", "md5", "sha1", "sha256".
+/// Lowercase hex checksum of a local file: "crc32", "md5", "sha1", "sha256", "quickxor".
 Future<String> localHash(String p, String algo) => Isolate.run(() {
       final f = File(p).openSync();
       try {
@@ -204,6 +214,15 @@ Future<String> localHash(String p, String algo) => Isolate.run(() {
             crc = getCrc32(x, crc);
           }
           return crc.toRadixString(16).padLeft(8, '0');
+        }
+        if (algo == 'quickxor') {
+          final q = QuickXor();
+          while (true) {
+            final x = f.readSync(1 << 20);
+            if (x.isEmpty) break;
+            q.add(x);
+          }
+          return hexOf(q.finish());
         }
         final h = switch (algo) { 'md5' => crypto.md5, 'sha1' => crypto.sha1, _ => crypto.sha256 };
         final out = _DigestSink();
@@ -219,6 +238,39 @@ Future<String> localHash(String p, String algo) => Isolate.run(() {
         f.closeSync();
       }
     });
+
+String hexOf(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+
+/// Microsoft's QuickXorHash: a 160-bit value, each byte XORed in 11 bits
+/// further than the previous one, then the length into the last 64 bits.
+class QuickXor {
+  final _h = Uint8List(20);
+  int _pos = 0; // bit position of the next byte
+  int _len = 0;
+
+  void add(List<int> data) {
+    var pos = _pos;
+    final h = _h;
+    for (final b in data) {
+      final i = pos >> 3, s = pos & 7;
+      final v = b << s;
+      h[i] ^= v & 0xFF;
+      if (s != 0) h[i == 19 ? 0 : i + 1] ^= v >> 8;
+      pos += 11;
+      if (pos >= 160) pos -= 160;
+    }
+    _pos = pos;
+    _len += data.length;
+  }
+
+  Uint8List finish() {
+    final out = Uint8List.fromList(_h);
+    for (var i = 0; i < 8; i++) {
+      out[12 + i] ^= (_len >> (8 * i)) & 0xFF;
+    }
+    return out;
+  }
+}
 
 class _DigestSink implements Sink<crypto.Digest> {
   late crypto.Digest value;
@@ -311,6 +363,73 @@ class Job {
   /// Files left alone because they already existed (skipped or identical).
   int skipped = 0;
 
+  /// Windows: deleted items go to the Recycle Bin.
+  bool toBin = false;
+
+  /// What a [JobKind.sync] job has to do.
+  List<SyncStep> steps = const [];
+
+  // ---------------------------------------------------------- pause, speed
+
+  Completer<void>? _pause;
+  bool get paused => _pause != null;
+
+  void pause() {
+    if (finished || paused) return;
+    _pause = Completer<void>();
+    _samples.clear();
+    ping(force: true);
+  }
+
+  void resume() {
+    final p = _pause;
+    _pause = null;
+    _samples.clear();
+    p?.complete();
+    ping(force: true);
+  }
+
+  /// Waits here while the job is paused, then stops it if it was cancelled.
+  Future<void> gate() async {
+    while (_pause != null) {
+      await _pause!.future;
+    }
+    check();
+  }
+
+  /// Bytes counted as done without being transferred (skipped files, moves
+  /// on the same disk): they don't make the speed look higher.
+  int _jumped = 0;
+  void jump(int bytes) {
+    doneBytes += bytes;
+    _jumped += bytes;
+  }
+
+  final List<(DateTime, int)> _samples = [];
+  void _sample(DateTime now) {
+    if (paused) return;
+    _samples.add((now, doneBytes - _jumped));
+    while (_samples.length > 2 && now.difference(_samples.first.$1).inMilliseconds > 5000) {
+      _samples.removeAt(0);
+    }
+  }
+
+  /// Bytes per second over the last few seconds; null until it's known.
+  double? get speed {
+    if (_samples.length < 2) return null;
+    final ms = DateTime.now().difference(_samples.first.$1).inMilliseconds;
+    if (ms < 700) return null;
+    final v = (doneBytes - _jumped - _samples.first.$2) * 1000 / ms;
+    return v > 0 ? v : null;
+  }
+
+  Duration? get remaining {
+    final v = speed;
+    if (v == null || totalBytes <= 0) return null;
+    final left = totalBytes - doneBytes;
+    return left <= 0 ? null : Duration(seconds: (left / v).ceil());
+  }
+
   /// Paths created or changed, for the media scanner.
   final List<String> touched = [];
 
@@ -322,6 +441,7 @@ class Job {
     final now = DateTime.now();
     if (force || now.difference(_lastPing).inMilliseconds > 80) {
       _lastPing = now;
+      _sample(now);
       if (!_ctl.isClosed) _ctl.add(null);
     }
   }
@@ -357,6 +477,10 @@ class FileOps {
     _skips = 0;
     try {
       final remote = isRemote(job.target) || job.sources.any(isRemote);
+      if (job.kind == JobKind.sync) {
+        await _sync(job);
+        return;
+      }
       if (remote && job.kind != JobKind.zip && job.kind != JobKind.extract) {
         await RemoteOps(job, _askRemote).run();
         return;
@@ -371,6 +495,8 @@ class FileOps {
           await _zip(job);
         case JobKind.extract:
           await _extract(job);
+        case JobKind.sync:
+          break;
       }
     } on JobCancelled {
       job.cancelled = true;
@@ -422,7 +548,7 @@ class FileOps {
     await Directory(job.target).create(recursive: true);
 
     for (final src in job.sources) {
-      job.check();
+      await job.gate();
       final sameDir = parentOf(src) == job.target;
       var dst = join(job.target, nameOf(src));
       if (sameDir) {
@@ -451,7 +577,7 @@ class FileOps {
       final r = await _resolve(src, dst, dstType == FileSystemEntityType.directory);
       if (r == null) {
         final st = await measure([src]);
-        job.doneBytes += st.bytes;
+        job.jump(st.bytes);
         job.doneFiles += st.files;
         job.ping();
         return (true, dst);
@@ -473,7 +599,7 @@ class FileOps {
       } else {
         await File(src).rename(dst);
       }
-      job.doneBytes += st.bytes;
+      job.jump(st.bytes);
       job.doneFiles += st.files;
       job.touched..add(src)..add(dst);
       job.ping();
@@ -548,7 +674,7 @@ class FileOps {
       final r = await _resolve(src, dst, exists == FileSystemEntityType.directory);
       if (r == null) {
         final len = File(src).lengthSync();
-        job.doneBytes += len;
+        job.jump(len);
         job.doneFiles++;
         job.ping();
         return;
@@ -568,7 +694,7 @@ class FileOps {
       in_ = await File(src).open();
       out = await File(part).open(mode: FileMode.write);
       while (true) {
-        job.check();
+        await job.gate();
         final bytes = await in_.read(_chunk);
         if (bytes.isEmpty) break;
         await out.writeFrom(bytes);
@@ -617,8 +743,9 @@ class FileOps {
   Future<void> _delete(Job job) async {
     job.totalFiles = job.sources.length;
     job.ping(force: true);
+    if (job.toBin) return _recycle(job, job.sources);
     for (final p in job.sources) {
-      job.check();
+      await job.gate();
       job.current = nameOf(p);
       job.ping();
       try {
@@ -630,6 +757,77 @@ class FileOps {
       job.doneFiles++;
     }
   }
+
+  /// To the Windows Recycle Bin, a few at a time so Stop and progress work.
+  /// Never falls back to a permanent delete.
+  Future<void> _recycle(Job job, List<String> paths) async {
+    for (var i = 0; i < paths.length; i += 32) {
+      await job.gate();
+      final part = paths.sublist(i, i + 32 > paths.length ? paths.length : i + 32);
+      job.current = nameOf(part.first);
+      job.ping(force: true);
+      await Isolate.run(() => winRecycle(part));
+      for (final p in part) {
+        if (FileSystemEntity.typeSync(p, followLinks: false) == FileSystemEntityType.notFound) {
+          job.touched.add(p);
+        } else {
+          job.errors.add('${nameOf(p)}: ${tr('nu a ajuns în coș (în uz sau prea mare)', 'not moved to the bin (in use or too large)')}');
+        }
+        job.doneFiles++;
+      }
+    }
+  }
+
+  /// Folder synchronization: the steps were confirmed by the user, so copies
+  /// replace what's there without asking.
+  Future<void> _sync(Job job) async {
+    _all = const ConflictAnswer(ConflictAction.overwrite, forAll: true);
+    final copies = job.steps.where((s) => s.dstDir != null).toList();
+    final gone = job.steps.where((s) => s.dstDir == null).toList();
+    if (job.steps.any((s) => isRemote(s.src.path) || (s.dstDir != null && isRemote(s.dstDir!)))) {
+      await RemoteOps(job, _askRemote).sync(copies);
+    } else {
+      final st = await measure([for (final s in copies) s.src.path]);
+      job.totalBytes = st.bytes;
+      job.totalFiles = st.files;
+      job.ping(force: true);
+      for (final s in copies) {
+        await job.gate();
+        await Directory(s.dstDir!).create(recursive: true);
+        await _copyAny(job, s.src.path, join(s.dstDir!, s.src.name), move: false);
+      }
+    }
+    // Deletions last, and only if every copy arrived.
+    if (gone.isEmpty) return;
+    if (job.errors.isNotEmpty) {
+      job.errors.add(tr('Nu am șters nimic, pentru că unele copieri nu au reușit.', 'Nothing was deleted, because some copies failed.'));
+      return;
+    }
+    job.totalFiles += gone.length;
+    if (job.toBin) {
+      await _recycle(job, [for (final s in gone) s.src.path]);
+      return;
+    }
+    for (final s in gone) {
+      await job.gate();
+      job.current = s.src.name;
+      job.ping();
+      try {
+        final v = vfsFor(s.src.path);
+        if (v != null) {
+          await v.delete(s.src);
+        } else {
+          await _deleteAny(s.src.path);
+        }
+        job.touched.add(s.src.path);
+      } catch (e) {
+        job.errors.add('${s.src.name}: ${v0(e)}');
+      }
+      job.doneFiles++;
+    }
+  }
+
+  static String v0(Object e) => e is FileSystemException ? _msg(e) : remoteError(e);
 
   static Future<void> _deleteAny(String p) async {
     final type = FileSystemEntity.typeSync(p, followLinks: false);
@@ -711,7 +909,14 @@ class FileOps {
         job.errors.addAll((m[0] as List).cast<String>());
       }
     });
+    Capability? held;
     final watcher = Timer.periodic(const Duration(milliseconds: 150), (_) {
+      if (job.paused && !job.cancelled) {
+        held ??= iso.pause();
+      } else if (held != null) {
+        iso.resume(held!);
+        held = null;
+      }
       if (job.cancelled) {
         iso.kill(priority: Isolate.immediate);
         if (!c.isCompleted) c.complete();

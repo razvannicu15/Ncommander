@@ -26,6 +26,10 @@ class Accent {
 }
 
 const baseThemes = <BaseTheme>[
+  // White lists and plain grey bars, as in Total Commander.
+  BaseTheme('classic', 'Clasic', 'Classic',
+      light: Surf([0xFFFFFFFF, 0xFFFFFFFF, 0xFFF3F3F3, 0xFFEFEFEF, 0xFFE5E5E5, 0xFFDADADA], on: 0xFF000000, onVariant: 0xFF424242, line: 0xFFC2C2C2),
+      dark: Surf([0xFF1B1B1B, 0xFF161616, 0xFF252525, 0xFF2B2B2B, 0xFF343434, 0xFF3E3E3E], on: 0xFFE8E8E8, onVariant: 0xFFBABABA, line: 0xFF474747)),
   BaseTheme('paper', 'Hârtie', 'Paper',
       light: Surf([0xFFFFFBF7, 0xFFFFFFFF, 0xFFFBF4EC, 0xFFF5ECE2, 0xFFEFE5DA, 0xFFE8DDD1], on: 0xFF221A12, onVariant: 0xFF5A4E42, line: 0xFFD9CCBE),
       dark: Surf([0xFF17130F, 0xFF120F0C, 0xFF1E1915, 0xFF241E19, 0xFF2C251F, 0xFF352D26], on: 0xFFEDE2D8, onVariant: 0xFFC9BCAF, line: 0xFF4A4038)),
@@ -64,10 +68,13 @@ const accents = <Accent>[
 /// Wallpaper colour from Android 12+, when available ("system" accent).
 Color? systemAccent;
 
-BaseTheme baseById(String id) => baseThemes.firstWhere((t) => t.id == id, orElse: () => baseThemes.first);
+BaseTheme baseById(String id) => baseThemes.firstWhere((t) => t.id == id, orElse: () => baseThemes.firstWhere((t) => t.id == 'paper'));
 
 Color accentColor(String id) =>
     id == 'system' ? (systemAccent ?? accents.first.color) : accents.firstWhere((a) => a.id == id, orElse: () => accents.first).color;
+
+/// Selected files in the desktop lists: red text, as in Total Commander.
+Color markedColor(ColorScheme cs) => cs.brightness == Brightness.light ? const Color(0xFFD40000) : const Color(0xFFFF7A70);
 
 /// Accent drives every coloured role; the background supplies surfaces and text.
 ColorScheme buildScheme(BaseTheme base, Color accent, Brightness b) {

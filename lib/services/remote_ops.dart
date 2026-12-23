@@ -17,7 +17,16 @@ class RemoteOps {
   final Job job;
   final Future<ConflictAction> Function(ConflictInfo) ask;
 
-  bool _cancelled() => job.cancelled;
+  FutureOr<bool> _cancelled() => job.paused ? _held() : job.cancelled;
+  Future<bool> _held() async {
+    try {
+      await job.gate();
+    } on JobCancelled {
+      return true;
+    }
+    return job.cancelled;
+  }
+
   void _bytes(int d) {
     job.doneBytes += d;
     job.ping();
@@ -47,7 +56,7 @@ class RemoteOps {
     job.totalFiles = items.length;
     job.ping(force: true);
     for (final e in items) {
-      job.check();
+      await job.gate();
       job.current = e.name;
       job.ping();
       try {
@@ -96,6 +105,27 @@ class RemoteOps {
     await _items([for (final e in items) if (!(parentOf(e.path) == target && move)) e], target, move);
   }
 
+  /// Copies of a folder synchronization; missing target folders are created.
+  Future<void> sync(List<SyncStep> steps) async {
+    job.current = '…';
+    job.ping(force: true);
+    for (final s in steps) {
+      await job.gate();
+      await _count(s.src);
+    }
+    if (steps.any((s) => isRemote(s.src.path) && isRemote(s.dstDir!))) job.totalBytes *= 2;
+    job.ping(force: true);
+    final byDir = <String, List<Entry>>{};
+    for (final s in steps) {
+      (byDir[s.dstDir!] ??= []).add(s.src);
+    }
+    for (final MapEntry(key: dir, value: items) in byDir.entries) {
+      await job.gate();
+      if (!isRemote(dir)) await Directory(dir).create(recursive: true);
+      await _items(items, dir, false);
+    }
+  }
+
   /// Files of one folder, several at once when an FTP server is involved
   /// (each FTP file costs round trips; in parallel the line stays busy).
   /// Folders go one after another.
@@ -108,7 +138,7 @@ class RemoteOps {
     Future<void> worker() async {
       while (it.moveNext()) {
         final e = it.current;
-        job.check();
+        await job.gate();
         ok = await _item(e, dstDir, move) && ok;
       }
     }
@@ -238,7 +268,8 @@ class RemoteOps {
       final action = sameDir
           ? ConflictAction.rename
           : await ask(ConflictInfo(name,
-              srcSize: src.size, srcTime: src.modified, dstSize: existing?.isDir == true ? null : existing?.size, dstTime: existing?.modified, dstIsDir: existing?.isDir ?? false,
+              // Google Docs have no size of their own: the date decides.
+              srcSize: isGoogleDoc(src) ? existing?.size : src.size, srcTime: src.modified, dstSize: existing?.isDir == true ? null : existing?.size, dstTime: existing?.modified, dstIsDir: existing?.isDir ?? false,
               // Copies made here keep the original date: then size + date is reliable.
               strictTime: dstV == null || dstV.keepsTime,
               same: existing?.isDir == true ? null : () => sameFile(srcV, src, dstV, existing, join(dstDir, name))));
@@ -247,7 +278,7 @@ class RemoteOps {
           job.cancelled = true;
           throw JobCancelled();
         case ConflictAction.skip:
-          job.doneBytes += src.size * factor;
+          job.jump(src.size * factor);
           job.doneFiles++;
           job.ping();
           return false;
@@ -379,8 +410,12 @@ Future<bool> remoteExists(String dir, String name) async {
   return (await v.find(dir, name)) != null;
 }
 
+/// A Google Docs / Sheets / Slides document: exported when downloaded.
+bool isGoogleDoc(Entry e) => !e.isDir && (e.mime ?? '').startsWith('application/vnd.google-apps.');
+
 /// Errors worth retrying: the connection, not the file or the permissions.
 bool transientError(Object e) {
+  if (e is RemoteException && e.status != null) return e.status == 429 || e.status! >= 500;
   if (e is SocketException || e is TimeoutException || e is HandshakeException || e is HttpException) return true;
   final t = e.toString().toLowerCase();
   return t.contains('connection') || t.contains('socket') || t.contains('timed out') || t.contains('broken pipe') ||
@@ -394,7 +429,8 @@ Future<bool?> sameFile(Vfs? srcV, Entry src, Vfs? dstV, Entry? dst, String dstLo
   if (src.isDir || (dst?.isDir ?? false)) return null;
   if (srcV == null && dstV == null) return sameContent(src.path, dstLocal);
   final remotes = [if (srcV != null && srcV is! ZipVfs) srcV, if (dstV != null && dstV is! ZipVfs) dstV];
-  var algos = const ['crc32', 'sha256', 'sha1', 'md5'];
+  if (isGoogleDoc(src) || (dst != null && isGoogleDoc(dst))) return null;
+  var algos = const ['crc32', 'sha256', 'sha1', 'md5', 'quickxor'];
   for (final r in remotes) {
     final h = r.hashes;
     algos = [for (final a in algos) if (h.contains(a)) a];
@@ -404,7 +440,7 @@ Future<bool?> sameFile(Vfs? srcV, Entry src, Vfs? dstV, Entry? dst, String dstLo
   final zip = srcV is ZipVfs || dstV is ZipVfs;
   final algo = zip && algos.contains('crc32')
       ? 'crc32'
-      : [for (final a in const ['sha256', 'sha1', 'md5', 'crc32']) if (algos.contains(a)) a].first;
+      : [for (final a in const ['sha256', 'sha1', 'md5', 'quickxor', 'crc32']) if (algos.contains(a)) a].first;
   final a = await _fingerprint(srcV, src, src.path, algo);
   if (a == null) return null;
   final b = await _fingerprint(dstV, dst, dstLocal, algo);

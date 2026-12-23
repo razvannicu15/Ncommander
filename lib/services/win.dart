@@ -199,3 +199,59 @@ Uint8List? dpapi(Uint8List data, {required bool protect}) {
     calloc.free(output);
   }
 }
+
+/// SHFILEOPSTRUCTW (64-bit layout).
+final class _FileOp extends Struct {
+  external Pointer<Void> hwnd;
+  @Uint32()
+  external int wFunc;
+  external Pointer<Utf16> pFrom;
+  external Pointer<Utf16> pTo;
+  @Uint16()
+  external int fFlags;
+  @Int32()
+  external int fAnyOperationsAborted;
+  external Pointer<Void> hNameMappings;
+  external Pointer<Utf16> lpszProgressTitle;
+}
+
+final _shell32 = DynamicLibrary.open('shell32.dll');
+final _fileOp = _shell32.lookupFunction<Int32 Function(Pointer<_FileOp>), int Function(Pointer<_FileOp>)>('SHFileOperationW');
+
+/// Moves files and folders to the Recycle Bin. Windows itself asks when an
+/// item doesn't fit there and would be lost. Returns 0 when it went well;
+/// callers check what is still on disk.
+int winRecycle(List<String> paths) {
+  if (paths.isEmpty) return 0;
+  // Double-zero-terminated list of full paths.
+  final units = <int>[
+    for (final p in paths) ...[...winPath(p).codeUnits, 0],
+    0,
+  ];
+  final from = calloc<Uint16>(units.length);
+  final op = calloc<_FileOp>();
+  try {
+    from.asTypedList(units.length).setAll(0, units);
+    const foDelete = 3;
+    const allowUndo = 0x40, noConfirm = 0x10, silent = 0x4, noErrorUi = 0x400, wantNukeWarning = 0x4000;
+    op.ref
+      ..wFunc = foDelete
+      ..pFrom = from.cast()
+      ..fFlags = allowUndo | noConfirm | silent | noErrorUi | wantNukeWarning;
+    return _fileOp(op);
+  } finally {
+    calloc.free(from);
+    calloc.free(op);
+  }
+}
+
+/// Only fixed disks have a Recycle Bin (USB sticks and network drives delete for good).
+bool winHasBin(String path) {
+  if (!Platform.isWindows || path.length < 2 || path[1] != ':') return false;
+  final root = '${path.substring(0, 2)}\\'.toNativeUtf16();
+  try {
+    return _getDriveType(root) == 3; // DRIVE_FIXED
+  } finally {
+    calloc.free(root);
+  }
+}

@@ -73,9 +73,9 @@ class GDriveVfs extends Vfs {
   Future<HttpResult> _req(String method, String url, {Object? json, Map<String, String> headers = const {}}) async {
     for (var i = 0; i < 2; i++) {
       final t = await _getToken(fresh: i > 0);
-      final r = await Http.send(method, Uri.parse(url), headers: {'Authorization': 'Bearer $t', ...headers}, json: json);
+      final r = await Http.patiently(method, () => Http.send(method, Uri.parse(url), headers: {'Authorization': 'Bearer $t', ...headers}, json: json));
       if (r.status == 401 && i == 0) continue;
-      if (!r.ok) throw RemoteException(r.error);
+      if (!r.ok) throw RemoteException(r.error, status: r.status);
       return r;
     }
     throw RemoteException('Google: 401');
@@ -180,7 +180,7 @@ class GDriveVfs extends Vfs {
   }
 
   @override
-  Future<void> download(Entry e, String localPath, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> download(Entry e, String localPath, OnBytes onBytes, Cancelled cancelled) async {
     final id = e.id ?? await _idOf(e.path);
     final mime = e.mime ?? '';
     String url;
@@ -203,7 +203,25 @@ class GDriveVfs extends Vfs {
   }
 
   @override
-  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, Cancelled cancelled) =>
+      uploadTimed(localPath, dir, name, File(localPath).lastModifiedSync(), onBytes, cancelled);
+
+  /// Drive stores checksums for every uploaded file, and the original date.
+  @override
+  List<String> get hashes => const ['sha256', 'sha1', 'md5'];
+  @override
+  bool get keepsTime => true;
+
+  @override
+  Future<String?> hash(Entry e, String algo) async {
+    final field = switch (algo) { 'sha256' => 'sha256Checksum', 'sha1' => 'sha1Checksum', _ => 'md5Checksum' };
+    final id = e.id ?? await _idOf(e.path);
+    final r = await _req('GET', '$_api/files/$id?fields=$field');
+    return (r.json[field] as String?)?.toLowerCase();
+  }
+
+  @override
+  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, Cancelled cancelled) async {
     final pid = await _idOf(dir);
     final existing = await find(dir, name);
     final f = File(localPath);
@@ -211,11 +229,12 @@ class GDriveVfs extends Vfs {
     // Resumable session: one PUT with the whole file, streamed from disk.
     final HttpResult start;
     if (existing != null && !existing.isDir) {
-      start = await _req('PATCH', '$_upload/files/${existing.id}?uploadType=resumable',
-          json: <String, dynamic>{}, headers: {'X-Upload-Content-Length': '$size'});
+      start = await _req('PATCH', '$_upload/files/${existing.id}?uploadType=resumable&fields=id,size,md5Checksum',
+          json: {'modifiedTime': time.toUtc().toIso8601String()}, headers: {'X-Upload-Content-Length': '$size'});
     } else {
-      start = await _req('POST', '$_upload/files?uploadType=resumable', json: {
+      start = await _req('POST', '$_upload/files?uploadType=resumable&fields=id,size,md5Checksum', json: {
         'name': unseg(name),
+        'modifiedTime': time.toUtc().toIso8601String(),
         'parents': [pid],
       }, headers: {
         'X-Upload-Content-Length': '$size'
@@ -226,9 +245,14 @@ class GDriveVfs extends Vfs {
     final raf = await f.open();
     try {
       final r = await Http.putFileRange('PUT', Uri.parse(session), {'Content-Type': 'application/octet-stream'}, raf, 0, size, onBytes, cancelled);
-      if (!r.ok) throw RemoteException(r.error);
+      if (!r.ok) throw RemoteException(r.error, status: r.status);
       final id = r.json['id'];
       if (id is String) _ids[join(dir, seg(name))] = id;
+      // What Drive stored must be what was sent.
+      final md5 = r.json['md5Checksum'];
+      if (md5 is String && md5.toLowerCase() != await localHash(localPath, 'md5')) {
+        throw RemoteException(tr('Fișierul a ajuns diferit pe Google Drive; încearcă din nou', 'The file arrived different on Google Drive; try again'), status: 503);
+      }
     } finally {
       await raf.close();
     }
@@ -268,6 +292,8 @@ Future<(String, String)> connectGoogle({Set<String> existing = const {}}) async 
   return ((u?['emailAddress'] as String?) ?? (u?['displayName'] as String?) ?? 'Google', '');
 }
 
+String get _noDrive => tr('Bifează accesul la Google Drive în pagina Google, apoi încearcă din nou.', 'Tick Google Drive access on the Google page, then try again.');
+
 String _rand(int n) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
   final r = Random.secure();
@@ -292,6 +318,10 @@ Future<(String, String)> _connectDesktop(Set<String> existing) async {
         'access_type': 'offline',
         'prompt': 'select_account consent',
       }));
+  if (q['error'] == 'access_denied') {
+    throw RemoteException(tr('Google nu a permis accesul. Dacă aplicația e încă în modul Testing, contul trebuie adăugat la Test users.',
+        'Google refused access. While the app is in Testing mode, the account must be listed under Test users.'));
+  }
   if (q['error'] != null) throw RemoteException(q['error']!);
   if (q['state'] != state || q['code'] == null) throw RemoteException(tr('Autentificare Google anulată', 'Google sign-in cancelled'));
   final r = await Http.send('POST', Uri.parse('https://oauth2.googleapis.com/token'), form: {
@@ -303,9 +333,13 @@ Future<(String, String)> _connectDesktop(Set<String> existing) async {
     'redirect_uri': q['redirect']!,
   });
   if (!r.ok) throw RemoteException(r.error);
+  // Google shows a tick box for Drive access; without it nothing would work.
+  if (!'${r.json['scope']}'.contains('auth/drive')) throw RemoteException(_noDrive);
   final access = r.json['access_token'] as String;
   final refresh = r.json['refresh_token'] as String? ?? '';
   final me = await Http.send('GET', Uri.parse('$_api/about?fields=user(emailAddress,displayName)'), headers: {'Authorization': 'Bearer $access'});
+  if (!me.ok) throw RemoteException(me.error);
+  if (refresh.isEmpty) throw RemoteException(tr('Google nu a trimis o sesiune de durată; încearcă din nou', 'Google sent no lasting session; try again'));
   final u = me.json['user'] as Map?;
   final email = (u?['emailAddress'] as String?) ?? (u?['displayName'] as String?) ?? 'Google';
   if (existing.contains(email.toLowerCase())) throw RemoteException(tr('Contul $email e deja adăugat', '$email is already added'));

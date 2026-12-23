@@ -460,6 +460,15 @@ class FtpClient {
         if (!c.isClosed) c.close();
       });
     };
+    // A paused job: stop reading (the server waits) and stop the clock.
+    c.onPause = () {
+      t?.cancel();
+      sub?.pause();
+    };
+    c.onResume = () {
+      arm();
+      sub?.resume();
+    };
     c.onCancel = () {
       t?.cancel();
       return sub?.cancel();
@@ -519,10 +528,10 @@ class FtpClient {
     return bytes;
   }
 
-  Future<void> retr(String path, String localPath, OnBytes onBytes, bool Function() cancelled) =>
+  Future<void> retr(String path, String localPath, OnBytes onBytes, Cancelled cancelled) =>
       _transfer(() => _retr(path, localPath, onBytes, cancelled));
 
-  Future<void> _retr(String path, String localPath, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> _retr(String path, String localPath, OnBytes onBytes, Cancelled cancelled) async {
     final d = await _data();
     final sec = _startData(d);
     final r = await cmd('RETR $path');
@@ -539,7 +548,7 @@ class FtpClient {
     Future<void> pending = Future.value();
     try {
       await for (final chunk in _guard(d.input, 'RETR')) {
-        if (cancelled()) {
+        if (await cancelled()) {
           d.destroy();
           throw JobCancelled();
         }
@@ -564,10 +573,10 @@ class FtpClient {
     if (!done.ok) throw RemoteException('RETR: ${done.code} ${done.text}');
   }
 
-  Future<void> stor(String path, String localPath, OnBytes onBytes, bool Function() cancelled) =>
+  Future<void> stor(String path, String localPath, OnBytes onBytes, Cancelled cancelled) =>
       _transfer(() => _stor(path, localPath, onBytes, cancelled));
 
-  Future<void> _stor(String path, String localPath, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> _stor(String path, String localPath, OnBytes onBytes, Cancelled cancelled) async {
     final d = await _data();
     final sec = _startData(d);
     final r = await cmd('STOR $path');
@@ -582,7 +591,7 @@ class FtpClient {
       // Read the next block from disk while the current one goes out.
       var next = input.read(1 << 20);
       while (true) {
-        if (cancelled()) {
+        if (await cancelled()) {
           d.destroy();
           throw JobCancelled();
         }
@@ -910,11 +919,11 @@ class FtpVfs extends Vfs {
       _run(false, (c) => c.rename(server(e.path), server(join(parentOf(e.path), newName))));
 
   @override
-  Future<void> download(Entry e, String localPath, OnBytes onBytes, bool Function() cancelled) =>
+  Future<void> download(Entry e, String localPath, OnBytes onBytes, Cancelled cancelled) =>
       _run(true, (c) => c.retr(server(e.path), localPath, onBytes, cancelled));
 
   @override
-  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled) => _run(true, (c) async {
+  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, Cancelled cancelled) => _run(true, (c) async {
         final p = server(join(dir, name));
         await c.stor(p, localPath, onBytes, cancelled);
         // Keep the original date, so the next copy can tell nothing changed.
@@ -924,7 +933,7 @@ class FtpVfs extends Vfs {
       });
 
   @override
-  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, bool Function() cancelled) =>
+  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, Cancelled cancelled) =>
       _run(true, (c) async {
         final p = server(join(dir, name));
         await c.stor(p, localPath, onBytes, cancelled);

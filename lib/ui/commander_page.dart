@@ -16,6 +16,8 @@ import '../services/remote_ops.dart';
 import '../services/vfs.dart';
 import '../services/native.dart';
 import '../services/store.dart';
+import '../services/sync.dart';
+import '../services/win.dart';
 import 'connections.dart';
 import 'dialogs.dart';
 import 'drawer.dart';
@@ -29,6 +31,7 @@ import 'lister_page.dart';
 import 'panel_view.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'sync_page.dart';
 import 'widgets.dart';
 import 'zip_page.dart';
 
@@ -419,14 +422,39 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     }
   }
 
-  Future<void> delete() async {
-    if (isNetList(cur.path)) return;
+  /// F8 / Del. Windows: to the Recycle Bin, with Shift for good ([forever]).
+  Future<void> delete({bool forever = false}) async {
+    if (isNetList(cur.path) || cur.inZip) return;
     final items = _sel;
     if (items.isEmpty) return;
-    final bin = cur.conn != null && cur.conn!.type != ConnType.ftp;
-    if (store.confirmDelete && !await confirmDelete(context, items, bin: bin)) return;
-    runner.add(Job(JobKind.delete, items.map((e) => e.path).toList(), items: items));
+    final cloud = cur.conn != null && cur.conn!.type != ConnType.ftp;
+    final toBin = !forever && !cur.remote && winHasBin(cur.path);
+    final where = cloud
+        ? tr('Merge în coșul din cloud.', 'Goes to the cloud bin.')
+        : toBin
+            ? tr('Merge în Coșul de reciclare.', 'Goes to the Recycle Bin.')
+            : null;
+    if (store.confirmDelete && !await confirmDelete(context, items, bin: where)) return;
+    runner.add(Job(JobKind.delete, items.map((e) => e.path).toList(), items: items)..toBin = toBin);
     cur.clearSelection();
+  }
+
+  /// Compares the two panels' folders and copies only what differs.
+  Future<void> syncFolders() async {
+    final l = panels[0].path, r = panels[1].path;
+    if (isNetList(l) || isNetList(r)) return;
+    if (l == r || isInside(l, r) || isInside(r, l)) {
+      toast(context, tr('Deschide câte un folder diferit în fiecare panou', 'Open a different folder in each panel'), icon: Icons.info_outline);
+      return;
+    }
+    final steps = await Navigator.of(context).push<List<SyncStep>>(MaterialPageRoute(
+        builder: (_) => EscCloses(
+            child: SyncPage(left: l, right: r, stacked: !_sideBySide(MediaQuery.sizeOf(context)), mode: active == 0 ? SyncMode.toRight : SyncMode.toLeft))));
+    if (steps == null || steps.isEmpty) return;
+    final gone = steps.where((s) => s.dstDir == null);
+    runner.add(Job(JobKind.sync, [for (final s in steps) s.src.path])
+      ..steps = steps
+      ..toBin = gone.isNotEmpty && gone.every((s) => winHasBin(s.src.path)));
   }
 
   Future<void> zip() async {
@@ -518,6 +546,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         if (mounted) toast(context, tr('Cale copiată', 'Path copied'), icon: Icons.content_copy_rounded);
       case PanelAction.refresh:
         await p.load(keepSelection: true);
+      case PanelAction.dirSizes:
+        await p.measureAll();
       case PanelAction.sameAsOther:
         await panels[1 - panels.indexOf(p)].go(p.path);
     }
@@ -634,6 +664,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       tile('swap', Icons.swap_horiz_rounded, tr('Schimbă panourile', 'Swap panels')),
       tile('same', Icons.drag_handle_rounded, tr('Același folder', 'Same folder')),
       tile('newtab', Icons.tab_rounded, tr('Tab nou', 'New tab')),
+      tile('sync', Icons.sync_rounded, tr('Sincronizare', 'Synchronize')),
     ];
 
     final r = await showModalBottomSheet<String>(
@@ -701,6 +732,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         cur.clearSelection();
       case 'search':
         await _search(cur);
+      case 'sync':
+        await syncFolders();
       case 'swap':
         await swap();
       case 'same':
@@ -957,28 +990,71 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (!remote) p.load(keepSelection: true, quiet: true);
   }
 
-  Widget _tool(ColorScheme cs, IconData icon, String tip, VoidCallback onTap, {int badge = 0}) => Tooltip(
-        message: tip,
-        waitDuration: const Duration(milliseconds: 400),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: onTap,
-          child: SizedBox(
-            width: 34,
-            height: 28,
-            child: Center(
-              child: Badge(
-                isLabelVisible: badge > 0,
-                label: Text('$badge'),
-                offset: const Offset(8, -6),
-                child: Icon(icon, size: 18, color: cs.onSurfaceVariant),
-              ),
+  /// Total Commander's icon bar, on top of both panels.
+  Widget _toolBar(ColorScheme cs) {
+    final dark = cs.brightness == Brightness.dark;
+    Color tint(int light, int night) => Color(dark ? night : light);
+    final blue = tint(0xFF1F62C4, 0xFF7FB0FF), green = tint(0xFF2B8A3E, 0xFF76D08A), amber = tint(0xFFB87503, 0xFFF0BC5E), violet = tint(0xFF6A4BC4, 0xFFB7A2F7);
+    Widget tool(IconData icon, String tip, VoidCallback? onTap, Color color, {bool on = false}) => Tooltip(
+          message: tip,
+          waitDuration: const Duration(milliseconds: 400),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(3),
+            onTap: onTap,
+            child: Container(
+              width: 30,
+              height: 26,
+              decoration: on
+                  ? BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(3),
+                      border: Border.all(color: cs.primary.withValues(alpha: 0.5), width: 0.8),
+                    )
+                  : null,
+              child: Icon(icon, size: 19, color: color),
             ),
           ),
-        ),
-      );
+        );
+    final sep = Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 5), color: cs.outlineVariant);
+    final list = !cur.grid && !cur.table;
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(color: cs.surfaceContainerLow, border: Border(bottom: BorderSide(color: cs.outlineVariant, width: 0.8))),
+      child: Row(children: [
+        tool(Icons.refresh_rounded, tr('Reîmprospătează (Ctrl+R)', 'Refresh (Ctrl+R)'), () => panelAction(cur, PanelAction.refresh), green),
+        sep,
+        tool(Icons.table_rows_outlined, tr('Compact (Ctrl+F1)', 'Compact (Ctrl+F1)'), () => _setView(table: true), blue, on: cur.table && !cur.grid),
+        tool(Icons.view_list_outlined, tr('Detaliat (Ctrl+F2)', 'Detailed (Ctrl+F2)'), () => _setView(), blue, on: list),
+        tool(Icons.grid_view_rounded, tr('Miniaturi (Ctrl+Shift+F1)', 'Thumbnails (Ctrl+Shift+F1)'), () => _setView(grid: true), blue, on: cur.grid),
+        sep,
+        tool(Icons.swap_horiz_rounded, tr('Inversează panourile (Ctrl+U)', 'Swap panels (Ctrl+U)'), swap, blue),
+        tool(Icons.drag_handle_rounded, tr('Același folder în celălalt panou', 'Same folder in the other panel'), () => other.go(cur.path), blue),
+        tool(Icons.tab_rounded, tr('Tab nou (Ctrl+T)', 'New tab (Ctrl+T)'), () => cur.newTab(), blue),
+        sep,
+        Builder(builder: (ctx) => tool(Icons.checklist_rounded, tr('Selecție', 'Selection'), () => _selectMenu(ctx), violet)),
+        tool(Icons.drive_file_rename_outline, tr('Redenumire multiplă (Ctrl+M)', 'Multi-rename (Ctrl+M)'), () => _target() ? multiRename() : null, violet),
+        tool(Icons.manage_search_rounded, tr('Caută (Alt+F7)', 'Search (Alt+F7)'), cur.remote ? null : () => _search(cur), violet),
+        tool(Icons.sync_rounded, tr('Sincronizare foldere (Ctrl+Shift+F2)', 'Synchronize folders (Ctrl+Shift+F2)'), syncFolders, green),
+        sep,
+        tool(Icons.folder_zip_outlined, tr('Arhivează (Alt+F5)', 'Pack (Alt+F5)'), () => _target() ? zip() : null, amber),
+        tool(Icons.unarchive_outlined, tr('Dezarhivează (Alt+F9)', 'Unpack (Alt+F9)'), () {
+          final e = cur.cursorEntry;
+          if (e != null && e.ext == 'zip' && !isRemote(e.path)) {
+            _zipSheet(e);
+          } else {
+            toast(context, tr('Pune cursorul pe o arhivă ZIP', 'Put the cursor on a ZIP archive'), icon: Icons.info_outline);
+          }
+        }, amber),
+        sep,
+        tool(Icons.dns_outlined, tr('Conectare FTP (Ctrl+F)', 'FTP connect (Ctrl+F)'), _ftp, blue),
+        const Spacer(),
+        tool(Icons.settings_outlined, tr('Setări', 'Settings'), openSettings, cs.onSurfaceVariant),
+      ]),
+    );
+  }
 
-  /// Select all / by mask / invert / none, above the selection icon.
+  /// Select all / by mask / invert / none, under the selection icon.
   Future<void> _selectMenu(BuildContext ctx) async {
     final box = ctx.findRenderObject() as RenderBox;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -996,7 +1072,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         );
     final r = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromRect(at & box.size, Offset.zero & overlay.size),
+      position: RelativeRect.fromRect((at + Offset(0, box.size.height)) & box.size, Offset.zero & overlay.size),
       items: [
         item('all', Icons.select_all_rounded, tr('Selectează tot', 'Select all'), 'Ctrl+A'),
         item('mask', Icons.rule_rounded, tr('După mască…', 'By mask…'), 'Num +'),
@@ -1023,7 +1099,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           child: InkWell(
             onTap: onTap,
             child: Container(
-              height: 30,
+              height: 26,
               alignment: Alignment.center,
               decoration: BoxDecoration(border: Border(left: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6))),
               child: Text.rich(
@@ -1050,23 +1126,6 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         key('F6', tr('Mutare', 'Move'), () => _target() ? copyMove(true) : null),
         key('F7', tr('Nou', 'New'), createNew),
         key('F8', tr('Ștergere', 'Delete'), () => _target() ? delete() : null, danger: true),
-        // Panel tools as small icons on a slightly different background
-        // (the touch "More" sheet isn't needed with a mouse and right click).
-        Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest,
-            border: Border(left: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6)),
-          ),
-          child: Row(children: [
-            _tool(cs, Icons.swap_horiz_rounded, tr('Inversează panourile (Ctrl+U)', 'Swap panels (Ctrl+U)'), swap),
-            _tool(cs, Icons.drag_handle_rounded, tr('Același folder în celălalt panou', 'Same folder in the other panel'), () => other.go(cur.path)),
-            _tool(cs, Icons.tab_rounded, tr('Tab nou (Ctrl+T)', 'New tab (Ctrl+T)'), () => cur.newTab()),
-            Builder(builder: (ctx) => _tool(cs, Icons.checklist_rounded, tr('Selecție', 'Selection'), () => _selectMenu(ctx), badge: cur.selected.length)),
-            _tool(cs, Icons.settings_outlined, tr('Setări', 'Settings'), openSettings),
-          ]),
-        ),
       ]),
     );
   }
@@ -1150,7 +1209,10 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       }),
       sa(LogicalKeyboardKey.space): k(() {
         final e = at();
-        if (e != null) cur.toggle(e);
+        if (e == null) return;
+        cur.toggle(e);
+        // As in TC: Space on a folder also works out its size.
+        if (e.isDir && !isNetList(cur.path) && cur.selected.contains(e.path)) cur.measureDir(e);
       }),
       sa(LogicalKeyboardKey.numpadAdd): k(() async {
         final m = await askMask(context);
@@ -1179,6 +1241,10 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       sa(LogicalKeyboardKey.f7, alt: true): k(() => cur.remote ? null : _search(cur)),
       sa(LogicalKeyboardKey.f8): k(() => target() ? delete() : null),
       sa(LogicalKeyboardKey.delete): k(() => target() ? delete() : null),
+      sa(LogicalKeyboardKey.delete, shift: true): k(() => target() ? delete(forever: true) : null),
+      sa(LogicalKeyboardKey.f8, shift: true): k(() => target() ? delete(forever: true) : null),
+      sa(LogicalKeyboardKey.f2, control: true, shift: true): k(syncFolders),
+      sa(LogicalKeyboardKey.enter, alt: true, shift: true): k(() => panelAction(cur, PanelAction.dirSizes)),
       sa(LogicalKeyboardKey.f5, alt: true): k(() => target() ? zip() : null),
       sa(LogicalKeyboardKey.f9, alt: true): k(() {
         final e = at();
@@ -1285,6 +1351,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
             child: SafeArea(
           bottom: false,
           child: Column(children: [
+            if (desktop) _toolBar(cs),
             Expanded(child: _panels(cs)),
             JobBar(runner: runner),
             desktop ? _fnBar(cs) : _bottomBar(cs),

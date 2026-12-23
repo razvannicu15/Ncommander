@@ -66,9 +66,23 @@ class Http {
     return HttpResult(res.statusCode, body, res.headers);
   }
 
+  /// Repeats a request the service asked to slow down on (429, Drive's rate
+  /// limit 403) or that failed on its side (5xx; never for a POST, which
+  /// could then create the same thing twice).
+  static Future<HttpResult> patiently(String method, Future<HttpResult> Function() run) async {
+    for (var i = 0;; i++) {
+      final r = await run();
+      final slow = r.status == 429 || (r.status == 403 && r.body.contains('ateLimitExceeded'));
+      final broken = r.status >= 500 && r.status <= 504 && r.status != 501 && method != 'POST';
+      if (i >= 4 || !(slow || broken)) return r;
+      final wait = int.tryParse(r.headers.value('retry-after') ?? '') ?? (1 << i);
+      await Future<void>.delayed(Duration(seconds: wait.clamp(1, 30)));
+    }
+  }
+
   /// GET into a file. Redirects are followed by hand so the bearer token is
   /// not sent to the storage host (pre-signed URLs reject it).
-  static Future<void> download(Uri url, Map<String, String> headers, String localPath, OnBytes onBytes, bool Function() cancelled) async {
+  static Future<void> download(Uri url, Map<String, String> headers, String localPath, OnBytes onBytes, Cancelled cancelled) async {
     var u = url;
     var h = headers;
     for (var hop = 0; hop < 5; hop++) {
@@ -91,7 +105,7 @@ class Http {
       final out = await File(localPath).open(mode: FileMode.write);
       try {
         await for (final chunk in res.timeout(const Duration(seconds: 60))) {
-          if (cancelled()) throw JobCancelled();
+          if (await cancelled()) throw JobCancelled();
           await out.writeFrom(chunk);
           onBytes(chunk.length);
         }
@@ -112,7 +126,7 @@ class Http {
     int start,
     int length,
     OnBytes onBytes,
-    bool Function() cancelled,
+    Cancelled cancelled,
   ) async {
     final req = await _c.openUrl(method, url);
     headers.forEach(req.headers.set);
@@ -120,7 +134,7 @@ class Http {
     await file.setPosition(start);
     var left = length;
     while (left > 0) {
-      if (cancelled()) {
+      if (await cancelled()) {
         req.abort();
         throw JobCancelled();
       }

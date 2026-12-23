@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../core/i18n.dart';
 import '../models/entry.dart';
 import 'fs.dart';
@@ -12,6 +13,9 @@ typedef OnBytes = void Function(int delta);
 
 /// A remote location (FTP server, Google Drive, OneDrive) browsed with
 /// paths like "ftp://<connId>/folder/file".
+/// Asked between blocks of a transfer; a paused job answers only once resumed.
+typedef Cancelled = FutureOr<bool> Function();
+
 abstract class Vfs {
   Vfs(this.conn);
   final Conn conn;
@@ -36,13 +40,13 @@ abstract class Vfs {
     return null;
   }
 
-  Future<void> download(Entry e, String localPath, OnBytes onBytes, bool Function() cancelled);
+  Future<void> download(Entry e, String localPath, OnBytes onBytes, Cancelled cancelled);
 
   /// Uploads a local file into [dir] as [name], replacing an existing one.
-  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled);
+  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, Cancelled cancelled);
 
   /// Upload that also keeps [time] as the file's date, where the service can.
-  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, bool Function() cancelled) =>
+  Future<void> uploadTimed(String localPath, String dir, String name, DateTime time, OnBytes onBytes, Cancelled cancelled) =>
       upload(localPath, dir, name, onBytes, cancelled);
 
   /// Checksums the service computes itself ("sha256", "sha1", "md5", "crc32"),

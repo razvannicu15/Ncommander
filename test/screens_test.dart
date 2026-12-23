@@ -13,6 +13,8 @@ import 'package:ncommander/services/fs.dart';
 import 'package:ncommander/services/native.dart';
 import 'package:ncommander/services/store.dart';
 import 'package:ncommander/ui/commander_page.dart';
+import 'package:ncommander/core/platform.dart';
+import 'package:ncommander/ui/sync_page.dart';
 import 'package:ncommander/ui/editor_page.dart';
 import 'package:ncommander/ui/lister_page.dart';
 import 'package:ncommander/ui/search_page.dart';
@@ -324,6 +326,78 @@ void main() {
     await shot(t, '12_portrait_en');
     store.language = 'ro';
     setLanguage('ro');
+  }, skip: skip);
+
+  testWidgets('desktop look', (t) async {
+    await setup(t, size: const Size(1360, 860), dpr: 1);
+    desktopOverride = true;
+    keyboardUsed.value = true;
+    final vols = volumes.value;
+    volumes.value = [
+      Volume(path: 'C:/', label: 'Windows', removable: false, primary: true, total: 512000000000, free: 141000000000),
+      Volume(path: 'D:/', label: 'Date', removable: false, primary: false, total: 1000000000000, free: 620000000000),
+    ];
+    addTearDown(() {
+      desktopOverride = null;
+      keyboardUsed.value = false;
+      volumes.value = vols;
+      store.base = 'paper';
+      store.accent = 'amber';
+      store.table = false;
+    });
+    store
+      ..base = 'classic'
+      ..accent = 'blue'
+      ..table = true;
+    for (final b in Brightness.values) {
+      final s = await commander(t, b, left: '', right: 'Download', select: ['Documents', 'Music']);
+      for (final p in s.panels) {
+        p.setView(table: true);
+      }
+      await t.runAsync(() => s.panels[0].measureDir(s.panels[0].entries.firstWhere((e) => e.name == 'DCIM')));
+      s.panels[0].setCursor('DCIM');
+      await t.pump(const Duration(milliseconds: 400));
+      await shot(t, '30_desktop_${b.name}');
+    }
+
+    // Folder sync, wide and on the phone.
+    final a = Directory('$home/sync_a')..createSync();
+    final c = Directory('$home/sync_b')..createSync();
+    void put(Directory d, String n, String x, DateTime at) => File('${d.path}/$n')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(x)
+      ..setLastModifiedSync(at);
+    final old = DateTime(2026, 12, 1, 10), now = DateTime(2026, 12, 22, 9, 30);
+    put(a, 'index.php', '<?php // v2 nou', now);
+    put(c, 'index.php', '<?php // v1', old);
+    put(a, 'css/site.css', 'body{}', now);
+    put(c, 'css/site.css', 'body{margin:0}', now.add(const Duration(days: 1)));
+    put(a, 'img/logo.png', 'png', old);
+    put(c, 'img/logo.png', 'png', old);
+    put(a, 'pagini/contact.php', 'c', now);
+    put(c, 'vechi.php', 'v', old);
+    Widget page(bool st) => SyncPage(key: ValueKey(st), left: a.path, right: c.path, stacked: st);
+    await t.runAsync(() async {
+      await t.pumpWidget(app(page(false), Brightness.light));
+      await Future<void>.delayed(const Duration(seconds: 1));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('css/site.css'), findsOneWidget);
+    await shot(t, '31_sync_desktop');
+    desktopOverride = null;
+    store
+      ..base = 'paper'
+      ..accent = 'amber';
+    await setup(t, size: const Size(1080, 2263), dpr: 3);
+    await t.runAsync(() async {
+      await t.pumpWidget(app(page(true), Brightness.light));
+      await Future<void>.delayed(const Duration(seconds: 1));
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    await shot(t, '32_sync_phone');
+    a.deleteSync(recursive: true);
+    c.deleteSync(recursive: true);
+    await t.pumpWidget(const SizedBox());
   }, skip: skip);
 
   testWidgets('keyboard shortcuts', (t) async {

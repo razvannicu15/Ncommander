@@ -59,7 +59,7 @@ class ZipVfs extends Vfs {
   }
 
   @override
-  Future<void> download(Entry e, String localPath, OnBytes onBytes, bool Function() cancelled) async {
+  Future<void> download(Entry e, String localPath, OnBytes onBytes, Cancelled cancelled) async {
     await extractOne(_zip, e.id ?? _inner(e.path), localPath);
     onBytes(e.size);
   }
@@ -76,5 +76,5 @@ class ZipVfs extends Vfs {
   Future<void> rename(Entry e, String newName) async => _ro();
 
   @override
-  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, bool Function() cancelled) async => _ro();
+  Future<void> upload(String localPath, String dir, String name, OnBytes onBytes, Cancelled cancelled) async => _ro();
 }

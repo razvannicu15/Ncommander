@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/file_types.dart';
+import '../core/platform.dart';
 import '../models/entry.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
@@ -264,7 +265,8 @@ class EntryIcon extends StatelessWidget {
       return SizedBox(width: size, height: size, child: Icon(special, size: size * 0.8, color: cs.primary));
     }
     final k = e.kind;
-    final c = k.color(cs);
+    // Yellow folders in the desktop table, as Windows and TC draw them.
+    final c = desktop && plain && k == Kind.folder ? const Color(0xFFE5A823) : k.color(cs);
     final r = BorderRadius.circular(size * 0.28);
 
     final dark = Theme.of(context).brightness == Brightness.dark;

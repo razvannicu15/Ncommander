@@ -203,7 +203,7 @@ Future<(String, bool)?> askNew(BuildContext context, String dir) {
   );
 }
 
-Future<bool> confirmDelete(BuildContext context, List<Entry> items, {bool bin = false}) async {
+Future<bool> confirmDelete(BuildContext context, List<Entry> items, {String? bin}) async {
   final cs = Theme.of(context).colorScheme;
   final files = items.where((e) => !e.isDir).toList();
   final bytes = files.fold<int>(0, (s, e) => s + e.size);
@@ -235,8 +235,8 @@ Future<bool> confirmDelete(BuildContext context, List<Entry> items, {bool bin = 
           style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
         ),
         const SizedBox(height: 4),
-        Text(bin ? tr('Merge în coșul din cloud.', 'Goes to the cloud bin.') : tr('Nu există coș de gunoi.', 'There is no recycle bin.'),
-            style: TextStyle(color: bin ? cs.onSurfaceVariant : cs.error, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        Text(bin ?? tr('Se șterge definitiv.', 'Deleted for good.'),
+            style: TextStyle(color: bin != null ? cs.onSurfaceVariant : cs.error, fontSize: 12.5, fontWeight: FontWeight.w600)),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Anulează', 'Cancel'))),

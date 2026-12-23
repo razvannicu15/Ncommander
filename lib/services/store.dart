@@ -138,8 +138,11 @@ class PanelSaved {
 class Store extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   int seed = themeColors.first;
-  String base = 'paper';
-  String accent = 'amber';
+  String base = Platform.isWindows ? 'classic' : 'paper';
+  String accent = Platform.isWindows ? 'blue' : 'amber';
+
+  /// Names left out when synchronizing folders.
+  String syncSkip = '';
   String language = 'system';
 
   PanelLayout layout = PanelLayout.auto;
@@ -217,6 +220,12 @@ class Store extends ChangeNotifier {
     final (b0, a0) = migrateTheme(old);
     base = s['base'] ?? b0;
     accent = s['accent'] ?? a0;
+    // Once, with the Total Commander style desktop: its plain look.
+    if (Platform.isWindows && s['tcLook'] != true) {
+      base = 'classic';
+      accent = 'blue';
+    }
+    syncSkip = s['syncSkip'] ?? '';
     language = s['lang'] ?? 'system';
     layout = _enum(PanelLayout.values, s['layout'], PanelLayout.auto);
     foldersFirst = s['foldersFirst'] ?? true;
@@ -267,6 +276,8 @@ class Store extends ChangeNotifier {
           'confirmDel': confirmDelete,
           'free': showFreeSpace,
           'drives': driveBar,
+          'tcLook': true,
+          'syncSkip': syncSkip,
           'grid': grid,
           'font': fontScale,
         },
