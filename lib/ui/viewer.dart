@@ -788,14 +788,18 @@ class _PreviewPaneState extends State<PreviewPane> {
           child: Row(children: [
             Icon(Icons.visibility_outlined, size: 16, color: cs.primary),
             const SizedBox(width: 9),
+            Expanded(
+              child: Row(children: [
             Flexible(child: Text(e?.name ?? tr('Previzualizare', 'Preview'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
             const SizedBox(width: 10),
-            Expanded(
+            Flexible(
               child: ValueListenableBuilder(
                 valueListenable: _facts,
                 builder: (_, f, __) => Text([if (e != null && !e.isDir) fmtSize(e.size), ...f.values].join('  ·  '),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant)),
               ),
+            ),
+              ]),
             ),
             IconButton(
                 tooltip: tr('Deschide mare (F3)', 'Open large (F3)'),
