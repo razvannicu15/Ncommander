@@ -249,7 +249,7 @@ class _SearchPageState extends State<SearchPage> {
           margin: const EdgeInsets.only(right: 8),
           padding: const EdgeInsets.only(left: 11, right: 4),
           decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
-          child: DropdownButton<T>(
+          child: Center(widthFactor: 1, child: DropdownButton<T>(
             value: current,
             isDense: true,
             underline: const SizedBox(),
@@ -258,7 +258,7 @@ class _SearchPageState extends State<SearchPage> {
             style: Theme.of(context).textTheme.bodyMedium,
             items: [for (final v in values) DropdownMenuItem(value: v, child: Text(label(v)))],
             onChanged: (v) => setState(() => onPick(v as T)),
-          ),
+          )),
         );
     Widget check(String label, bool value, ValueChanged<bool> set) => InkWell(
           onTap: () => setState(() => set(!value)),

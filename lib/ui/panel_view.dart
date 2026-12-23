@@ -565,8 +565,11 @@ class _PanelViewState extends State<PanelView> {
                   SizedBox(width: dateW > 0 ? dateW : sizeW + 60, child: Text(fmtDeskDate(e.modified), textAlign: TextAlign.right, maxLines: 1, style: style)),
                 ])
               : Text(
-                  tr('${fmtSizeTc(bytes)} / ${fmtSizeTc(p.allBytes)} în $files / ${p.fileCount} fișiere, $dirs / ${p.dirCount} foldere',
-                      '${fmtSizeTc(bytes)} / ${fmtSizeTc(p.allBytes)} in $files / ${p.fileCount} file(s), $dirs / ${p.dirCount} dir(s)'),
+                  some
+                      ? tr('Selectate: ${files + dirs} din ${p.fileCount + p.dirCount}  ·  ${fmtSizeTc(bytes)} din ${fmtSizeTc(p.allBytes)}',
+                          'Selected: ${files + dirs} of ${p.fileCount + p.dirCount}  ·  ${fmtSizeTc(bytes)} of ${fmtSizeTc(p.allBytes)}')
+                      : tr('Foldere: ${p.dirCount}  ·  Fișiere: ${p.fileCount}  ·  ${fmtSizeTc(p.allBytes)}',
+                          'Folders: ${p.dirCount}  ·  Files: ${p.fileCount}  ·  ${fmtSizeTc(p.allBytes)}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: style,
@@ -1188,7 +1191,7 @@ class _PanelViewState extends State<PanelView> {
     final mark = desktop ? d.marked : cs.primary;
     final onCursor = e.name == p.cursor && _showCursor;
     final ink = desktop && e.ext == 'exe' ? d.program : (desktop ? d.text : cs.onSurface);
-    final num = TextStyle(fontSize: _numSize, color: sel ? mark : dim, fontWeight: desktop && sel ? FontWeight.w600 : null, fontFeatures: const [FontFeature.tabularFigures()]);
+    final num = TextStyle(fontSize: _numSize, color: sel ? mark : dim, fontWeight: desktop && sel ? FontWeight.w500 : null, fontFeatures: const [FontFeature.tabularFigures()]);
     final line = BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45), width: 0.5);
 
     return Material(

@@ -105,19 +105,21 @@ class DeskColors {
 
   static DeskColors of(ColorScheme cs, String base) {
     final light = cs.brightness == Brightness.light;
-    Color mix(double a, Color on) => Color.alphaBlend(cs.primary.withValues(alpha: a), on);
+    // On dark, primary is a pastel: the container role keeps the accent's own hue.
+    final tint = light ? cs.primary : cs.primaryContainer;
+    Color mix(double a, Color on) => Color.alphaBlend(tint.withValues(alpha: a), on);
     final list = light ? cs.surfaceContainerLowest : cs.surfaceContainerLow;
     final bar = light ? cs.surfaceContainer : cs.surface;
     return DeskColors(
       list: list,
       text: cs.onSurface,
       bar: bar,
-      pathOn: mix(light ? 0.17 : 0.34, list),
+      pathOn: mix(light ? 0.17 : 0.42, list),
       pathOff: light ? cs.surfaceContainerLow : cs.surfaceContainer,
       onPath: cs.onSurface,
-      hot: mix(light ? 0.15 : 0.32, list),
+      hot: mix(light ? 0.15 : 0.42, list),
       hover: cs.onSurface.withValues(alpha: light ? 0.05 : 0.07),
-      cursor: mix(light ? 0.16 : 0.32, list),
+      cursor: mix(light ? 0.16 : 0.45, list),
       cursorLine: cs.primary.withValues(alpha: light ? 0.55 : 0.7),
       marked: light ? const Color(0xFFC9252D) : const Color(0xFFFF8078),
       program: light ? const Color(0xFF1D4FB8) : const Color(0xFF9DBDFF),

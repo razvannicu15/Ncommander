@@ -391,6 +391,13 @@ void main() {
     await t.tap(find.text('Panouri'));
     await t.pumpAndSettle();
     await shot(t, '39_win_settings_dark');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Fișiere').first);
+    await t.pumpAndSettle();
+    await shot(t, '39b_win_menu_dark');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
 
     // Folder sync, wide and on the phone.
     final a = Directory('$home/sync_a')..createSync();
