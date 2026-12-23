@@ -110,7 +110,7 @@ class JobBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final j = runner.current;
     final cs = Theme.of(context).colorScheme;
-    // Desktop: a flat strip in the colours of the bars around it.
+    // Desktop: a card like the panels above it.
     final fg = desktop ? cs.onSurface : cs.onSecondaryContainer;
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
@@ -118,12 +118,12 @@ class JobBar extends StatelessWidget {
       child: j == null
           ? const SizedBox(width: double.infinity)
           : Container(
-              margin: desktop ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 6, 8, 2),
-              padding: desktop ? const EdgeInsets.fromLTRB(10, 6, 6, 7) : const EdgeInsets.fromLTRB(14, 10, 6, 10),
+              margin: desktop ? const EdgeInsets.fromLTRB(8, 8, 8, 0) : const EdgeInsets.fromLTRB(8, 6, 8, 2),
+              padding: desktop ? const EdgeInsets.fromLTRB(14, 9, 8, 10) : const EdgeInsets.fromLTRB(14, 10, 6, 10),
               decoration: BoxDecoration(
-                color: desktop ? DeskColors.of(cs, store.base).bar : cs.secondaryContainer,
-                borderRadius: desktop ? null : BorderRadius.circular(16),
-                border: desktop ? Border(top: BorderSide(color: cs.outlineVariant)) : null,
+                color: desktop ? DeskColors.of(cs, store.base).list : cs.secondaryContainer,
+                borderRadius: BorderRadius.circular(desktop ? 12 : 16),
+                border: desktop ? Border.all(color: cs.outlineVariant) : null,
               ),
               child: Row(children: [
                 Icon(jobIcon(j.kind), color: fg),
@@ -153,8 +153,8 @@ class JobBar extends StatelessWidget {
                     ]),
                     const SizedBox(height: 6),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(desktop ? 0 : 3),
-                      child: LinearProgressIndicator(value: j.progress, minHeight: desktop ? 9 : 5, color: desktop ? const Color(0xFF06B025) : null, backgroundColor: fg.withValues(alpha: 0.12)),
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(value: j.progress, minHeight: 5, backgroundColor: fg.withValues(alpha: 0.12)),
                     ),
                   ]),
                 ),

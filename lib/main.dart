@@ -7,6 +7,7 @@ import 'core/themes.dart';
 import 'models/panel.dart';
 import 'services/native.dart';
 import 'services/store.dart';
+import 'services/win.dart';
 import 'ui/commander_page.dart';
 import 'ui/desk.dart';
 
@@ -65,6 +66,13 @@ class NcommanderApp extends StatelessWidget {
         themeMode: store.themeMode,
         theme: theme(Brightness.light),
         darkTheme: theme(Brightness.dark),
+        builder: (context, child) {
+          if (desktop) {
+            final cs = Theme.of(context).colorScheme;
+            winCaption(DeskColors.of(cs, store.base).bar.toARGB32() & 0xFFFFFF, dark: cs.brightness == Brightness.dark);
+          }
+          return child!;
+        },
         home: const AccessGate(),
       ),
     );

@@ -106,11 +106,11 @@ class ColorDot extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        width: desktop ? 24 : 36,
-        height: desktop ? 24 : 36,
+        width: desktop ? 26 : 36,
+        height: desktop ? 26 : 36,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(deskR(18)),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: selected ? cs.onSurface : Colors.transparent, width: desktop ? 2 : 2.5),
         ),
         child: selected ? Icon(Icons.check, color: Colors.white, size: desktop ? 14 : 18) : null,

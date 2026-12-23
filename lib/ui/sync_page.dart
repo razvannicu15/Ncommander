@@ -171,7 +171,7 @@ class _SyncPageState extends State<SyncPage> {
     final num = TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]);
     String size(bool left) {
       final e = left ? r.left : r.right;
-      return e == null ? '' : (e.isDir ? '<DIR>' : fmtSize(e.size));
+      return e == null ? '' : (e.isDir ? tr('folder', 'folder') : fmtSize(e.size));
     }
 
     String date(bool left) {
@@ -309,7 +309,7 @@ class _SyncPageState extends State<SyncPage> {
     final sameN = rows?.where((r) => r.state == SyncState.same).length ?? 0;
     return Scaffold(
       appBar: PageBar(
-        title: Text(tr('Sincronizare foldere', 'Synchronize folders'), style: TextStyle(fontSize: desktop ? 12.8 : 18)),
+        title: Text(tr('Sincronizare foldere', 'Synchronize folders'), style: TextStyle(fontSize: desktop ? 14.5 : 18)),
         actions: [
           if (sameN > 0)
             TextButton(

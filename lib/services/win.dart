@@ -255,3 +255,35 @@ bool winHasBin(String path) {
     calloc.free(root);
   }
 }
+
+final _user32 = DynamicLibrary.open('user32.dll');
+final _findWindowEx = _user32.lookupFunction<IntPtr Function(IntPtr, IntPtr, Pointer<Utf16>, Pointer<Utf16>),
+    int Function(int, int, Pointer<Utf16>, Pointer<Utf16>)>('FindWindowExW');
+final _windowPid = _user32.lookupFunction<Uint32 Function(IntPtr, Pointer<Uint32>), int Function(int, Pointer<Uint32>)>('GetWindowThreadProcessId');
+final _dwmSet = DynamicLibrary.open('dwmapi.dll')
+    .lookupFunction<Int32 Function(IntPtr, Uint32, Pointer<Uint32>, Uint32), int Function(int, int, Pointer<Uint32>, int)>('DwmSetWindowAttribute');
+
+int? _caption;
+
+/// Paints the window's title bar in the app's colour ([rgb]), so the menu
+/// continues it. Windows 10 ignores the colour and keeps light / dark.
+void winCaption(int rgb, {required bool dark}) {
+  if (!Platform.isWindows || _caption == rgb) return;
+  _caption = rgb;
+  final cls = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
+  final v = calloc<Uint32>();
+  try {
+    var h = 0;
+    while ((h = _findWindowEx(0, h, cls, nullptr)) != 0) {
+      _windowPid(h, v);
+      if (v.value != pid) continue;
+      v.value = dark ? 1 : 0;
+      _dwmSet(h, 20, v, 4);
+      v.value = (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16 & 0xFF);
+      _dwmSet(h, 35, v, 4);
+    }
+  } finally {
+    calloc.free(v);
+    calloc.free(cls);
+  }
+}

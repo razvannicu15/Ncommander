@@ -62,7 +62,7 @@ class _LocationsDrawerState extends State<LocationsDrawer> {
     Widget item(IconData icon, String label, String path, {String? sub, Widget? trailing, VoidCallback? onLong, Color? tint}) {
       final on = cur == path || (isRemote(path) && path == rootOf(path) && rootOf(cur) == path);
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: desktop ? 0 : 12, vertical: desktop ? 0 : 1),
+        padding: EdgeInsets.symmetric(horizontal: desktop ? 8 : 12, vertical: 1),
         child: ListTile(
           dense: true,
           tileColor: tint,
@@ -81,7 +81,7 @@ class _LocationsDrawerState extends State<LocationsDrawer> {
     }
 
     Widget head(String s) => Padding(
-          padding: desktop ? const EdgeInsets.fromLTRB(10, 12, 10, 4) : const EdgeInsets.fromLTRB(28, 18, 16, 6),
+          padding: desktop ? const EdgeInsets.fromLTRB(18, 12, 10, 4) : const EdgeInsets.fromLTRB(28, 18, 16, 6),
           child: Text(s, style: t.labelLarge?.copyWith(color: desktop ? cs.onSurfaceVariant : cs.primary, fontWeight: FontWeight.w700)),
         );
 

@@ -220,7 +220,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
           appBar: PageBar(
             toolbarHeight: wide ? 52 : null,
             titleSpacing: wide ? 8 : null,
-            title: Text(tr('Redenumire multiplă', 'Multi-rename'), style: TextStyle(fontSize: desktop ? 12.8 : (wide ? 18 : 20), fontWeight: FontWeight.w600)),
+            title: Text(tr('Redenumire multiplă', 'Multi-rename'), style: TextStyle(fontSize: desktop ? 14.5 : (wide ? 18 : 20), fontWeight: FontWeight.w600)),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 16),

@@ -237,7 +237,7 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  /// Desktop: TC's "Find files" window, the form above the results.
+  /// Desktop: the form above the results.
   Widget _window(ColorScheme cs, String rootLabel, int total) {
     final d = DeskColors.of(cs, store.base);
     Widget line(String label, Widget child) => Padding(
@@ -245,14 +245,15 @@ class _SearchPageState extends State<SearchPage> {
           child: Row(children: [SizedBox(width: 100, child: Text(label)), Expanded(child: child)]),
         );
     Widget pick<T>(List<T> values, T current, String Function(T) label, ValueChanged<T> onPick) => Container(
-          height: 28,
+          height: 32,
           margin: const EdgeInsets.only(right: 8),
-          padding: const EdgeInsets.only(left: 8),
-          decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: cs.outline), borderRadius: BorderRadius.circular(2)),
+          padding: const EdgeInsets.only(left: 11, right: 4),
+          decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
           child: DropdownButton<T>(
             value: current,
             isDense: true,
             underline: const SizedBox(),
+            borderRadius: BorderRadius.circular(10),
             focusColor: Colors.transparent,
             style: Theme.of(context).textTheme.bodyMedium,
             items: [for (final v in values) DropdownMenuItem(value: v, child: Text(label(v)))],
@@ -270,12 +271,12 @@ class _SearchPageState extends State<SearchPage> {
             ]),
           ),
         );
-    final num = TextStyle(fontSize: 12.4, fontWeight: FontWeight.w500, color: d.text, fontFeatures: const [FontFeature.tabularFigures()]);
+    final num = TextStyle(fontSize: 12.4, color: cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]);
     return Scaffold(
       appBar: PageBar(title: Text(tr('Căutare fișiere', 'Find files'))),
       body: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(children: [
@@ -322,35 +323,38 @@ class _SearchPageState extends State<SearchPage> {
         SizedBox(height: 2, child: _running ? const LinearProgressIndicator(minHeight: 2) : null),
         Expanded(
           child: Container(
-            decoration: BoxDecoration(color: d.list, border: Border.symmetric(horizontal: BorderSide(color: cs.outlineVariant))),
-            child: ListView.builder(
-              itemExtent: 20,
+            margin: const EdgeInsets.symmetric(horizontal: 14),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: d.list, borderRadius: BorderRadius.circular(10)),
+            foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: cs.outlineVariant)),
+            child: Material(type: MaterialType.transparency, child: ListView.builder(
+              itemExtent: 26,
               itemCount: _results.length,
               itemBuilder: (_, i) {
                 final e = _results[i];
                 return InkWell(
-                  hoverColor: d.cursor,
+                  hoverColor: d.hot,
                   onTap: () => Navigator.pop(context, e),
                   child: Row(children: [
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 10),
                     EntryIcon(e, size: 18, plain: true),
-                    const SizedBox(width: 5),
-                    Expanded(flex: 4, child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w600, color: d.text))),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 4, child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: e.isDir ? FontWeight.w600 : FontWeight.w400, color: d.text))),
                     const SizedBox(width: 8),
                     Expanded(flex: 5, child: Text(_where(e), maxLines: 1, overflow: TextOverflow.ellipsis, style: num)),
-                    SizedBox(width: 84, child: Text(e.isDir ? '<DIR>' : fmtSizeTc(e.size), textAlign: TextAlign.right, maxLines: 1, style: num)),
+                    SizedBox(width: 84, child: Text(e.isDir ? '' : fmtSizeTc(e.size), textAlign: TextAlign.right, maxLines: 1, style: num)),
                     SizedBox(width: 126, child: Text(fmtDeskDate(e.modified), textAlign: TextAlign.right, maxLines: 1, style: num)),
                     const SizedBox(width: 8),
                   ]),
                 );
               },
-            ),
+            )),
           ),
         ),
         Container(
-          height: 24,
+          height: 38,
           alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Text(
             !_searched
                 ? tr('Un clic pe un rezultat îl deschide în panou', 'Click a result to show it in the panel')

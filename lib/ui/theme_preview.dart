@@ -77,7 +77,7 @@ class ThemePreview extends StatelessWidget {
             border: Border.all(color: selected ? outer.primary : outer.outlineVariant.withValues(alpha: 0.6), width: selected ? 2.5 : 1),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(desktop ? 0 : 14),
+            borderRadius: BorderRadius.circular(desktop ? 7 : 14),
             child: Container(
               color: desk?.list ?? cs.surface,
               child: Stack(children: [

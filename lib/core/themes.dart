@@ -26,10 +26,10 @@ class Accent {
 }
 
 const baseThemes = <BaseTheme>[
-  // White lists and plain grey bars, as in Total Commander.
+  // Cool, quiet greys around white lists.
   BaseTheme('classic', 'Clasic', 'Classic',
-      light: Surf([0xFFFFFFFF, 0xFFFFFFFF, 0xFFF3F3F3, 0xFFEFEFEF, 0xFFE5E5E5, 0xFFDADADA], on: 0xFF000000, onVariant: 0xFF424242, line: 0xFFC2C2C2),
-      dark: Surf([0xFF1B1B1B, 0xFF161616, 0xFF252525, 0xFF2B2B2B, 0xFF343434, 0xFF3E3E3E], on: 0xFFE8E8E8, onVariant: 0xFFBABABA, line: 0xFF474747)),
+      light: Surf([0xFFFCFDFE, 0xFFFFFFFF, 0xFFF6F8FB, 0xFFEBEFF5, 0xFFE3E8F0, 0xFFD9E0EA], on: 0xFF17202C, onVariant: 0xFF566273, line: 0xFFD3DAE4),
+      dark: Surf([0xFF14171C, 0xFF101317, 0xFF1C2026, 0xFF23282F, 0xFF2B3139, 0xFF353C46], on: 0xFFE7EBF0, onVariant: 0xFFA3AEBC, line: 0xFF343B45)),
   BaseTheme('paper', 'Hârtie', 'Paper',
       light: Surf([0xFFFFFBF7, 0xFFFFFFFF, 0xFFFBF4EC, 0xFFF5ECE2, 0xFFEFE5DA, 0xFFE8DDD1], on: 0xFF221A12, onVariant: 0xFF5A4E42, line: 0xFFD9CCBE),
       dark: Surf([0xFF17130F, 0xFF120F0C, 0xFF1E1915, 0xFF241E19, 0xFF2C251F, 0xFF352D26], on: 0xFFEDE2D8, onVariant: 0xFFC9BCAF, line: 0xFF4A4038)),
@@ -73,9 +73,9 @@ BaseTheme baseById(String id) => baseThemes.firstWhere((t) => t.id == id, orElse
 Color accentColor(String id) =>
     id == 'system' ? (systemAccent ?? accents.first.color) : accents.firstWhere((a) => a.id == id, orElse: () => accents.first).color;
 
-/// Colours of the desktop panels. With the "Classic" background they are
-/// Total Commander's own (grey lists, blue-grey path line); the other
-/// backgrounds keep the same layout in their colours.
+/// Colours of the desktop window: two light cards (the panels) on a quiet
+/// background. Blue path line, yellow folders and red selected names keep it
+/// familiar to Total Commander users.
 class DeskColors {
   const DeskColors({
     required this.list,
@@ -85,17 +85,19 @@ class DeskColors {
     required this.pathOff,
     required this.onPath,
     required this.hot,
-    required this.hotLine,
+    required this.hover,
     required this.cursor,
     required this.cursorLine,
     required this.marked,
     required this.program,
   });
 
-  final Color list, text, bar, pathOn, pathOff, onPath;
+  /// Panel card, its text, and the window behind the cards.
+  final Color list, text, bar;
+  final Color pathOn, pathOff, onPath;
 
-  /// Current drive, sorted column.
-  final Color hot, hotLine;
+  /// Current drive, chosen option; row or button under the mouse.
+  final Color hot, hover;
   final Color cursor, cursorLine;
 
   /// Selected files; .exe files.
@@ -103,88 +105,22 @@ class DeskColors {
 
   static DeskColors of(ColorScheme cs, String base) {
     final light = cs.brightness == Brightness.light;
-    if (base == 'classic') {
-      return light
-          ? const DeskColors(
-              list: Color(0xFFC0C0C0),
-              text: Color(0xFF000000),
-              bar: Color(0xFFF7F7F7),
-              pathOn: Color(0xFF99B4D1),
-              pathOff: Color(0xFFBFCDDB),
-              onPath: Color(0xFF000000),
-              hot: Color(0xFFD5E9FA),
-              hotLine: Color(0xFF9CC9EC),
-              cursor: Color(0xFF99B4D1),
-              cursorLine: Color(0xFF000000),
-              marked: Color(0xFFC40000),
-              program: Color(0xFF14339B),
-            )
-          : const DeskColors(
-              list: Color(0xFF1E1E1E),
-              text: Color(0xFFECECEC),
-              bar: Color(0xFF2B2B2B),
-              pathOn: Color(0xFF3F6188),
-              pathOff: Color(0xFF39424C),
-              onPath: Color(0xFFFFFFFF),
-              hot: Color(0xFF30465C),
-              hotLine: Color(0xFF5784AE),
-              cursor: Color(0xFF3F6188),
-              cursorLine: Color(0xFFB5CCE4),
-              marked: Color(0xFFFF7A70),
-              program: Color(0xFF9DBDFF),
-            );
-    }
     Color mix(double a, Color on) => Color.alphaBlend(cs.primary.withValues(alpha: a), on);
+    final list = light ? cs.surfaceContainerLowest : cs.surfaceContainerLow;
+    final bar = light ? cs.surfaceContainer : cs.surface;
     return DeskColors(
-      list: cs.surface,
+      list: list,
       text: cs.onSurface,
-      bar: cs.surfaceContainerLow,
-      pathOn: mix(light ? 0.4 : 0.5, cs.surfaceContainer),
-      pathOff: cs.surfaceContainerHighest,
+      bar: bar,
+      pathOn: mix(light ? 0.17 : 0.34, list),
+      pathOff: light ? cs.surfaceContainerLow : cs.surfaceContainer,
       onPath: cs.onSurface,
-      hot: mix(0.16, cs.surfaceContainerLow),
-      hotLine: cs.primary.withValues(alpha: 0.5),
-      cursor: mix(light ? 0.24 : 0.34, cs.surface),
-      cursorLine: cs.primary,
-      marked: light ? const Color(0xFFC40000) : const Color(0xFFFF7A70),
-      program: light ? const Color(0xFF14339B) : const Color(0xFF9DBDFF),
+      hot: mix(light ? 0.15 : 0.32, list),
+      hover: cs.onSurface.withValues(alpha: light ? 0.05 : 0.07),
+      cursor: mix(light ? 0.16 : 0.32, list),
+      cursorLine: cs.primary.withValues(alpha: light ? 0.55 : 0.7),
+      marked: light ? const Color(0xFFC9252D) : const Color(0xFFFF8078),
+      program: light ? const Color(0xFF1D4FB8) : const Color(0xFF9DBDFF),
     );
   }
 }
-
-/// Accent drives every coloured role; the background supplies surfaces and text.
-ColorScheme buildScheme(BaseTheme base, Color accent, Brightness b) {
-  final s = b == Brightness.light ? base.light : base.dark;
-  final a = ColorScheme.fromSeed(seedColor: accent, brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.fidelity);
-  final on = Color(s.on), line = Color(s.line);
-  return a.copyWith(
-    surface: Color(s.c[0]),
-    surfaceContainerLowest: Color(s.c[1]),
-    surfaceContainerLow: Color(s.c[2]),
-    surfaceContainer: Color(s.c[3]),
-    surfaceContainerHigh: Color(s.c[4]),
-    surfaceContainerHighest: Color(s.c[5]),
-    surfaceBright: Color(s.c[b == Brightness.light ? 1 : 5]),
-    surfaceDim: Color(s.c[b == Brightness.light ? 5 : 1]),
-    onSurface: on,
-    onSurfaceVariant: Color(s.onVariant),
-    outlineVariant: line,
-    outline: Color.lerp(line, on, 0.35),
-    surfaceTint: Colors.transparent,
-  );
-}
-
-/// Old single-theme ids map onto a background + accent pair.
-(String, String) migrateTheme(String old) => switch (old) {
-      'ocean' => ('slate', 'teal'),
-      'graphite' => ('graphite', 'blue'),
-      'forest' => ('sage', 'green'),
-      'dusk' => ('ink', 'violet'),
-      'nord' => ('nord', 'blue'),
-      'black' => ('oled', 'teal'),
-      _ => ('paper', 'amber'),
-    };
-
-/// Header colour of the active panel: a clear wash of the accent.
-Color activeHeader(ColorScheme cs) =>
-    Color.alphaBlend(cs.primary.withValues(alpha: cs.brightness == Brightness.light ? 0.17 : 0.24), cs.surfaceContainer);

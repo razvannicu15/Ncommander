@@ -188,7 +188,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         setD = set;
         return AppDialog(
           closable: false,
-          title: Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: desktop ? 12.8 : 18)),
+          title: Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: desktop ? 14.5 : 18)),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             LinearProgressIndicator(value: e.size > 0 ? (done / e.size).clamp(0.0, 1.0) : null),
             const SizedBox(height: 8),
@@ -777,7 +777,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     final cs = Theme.of(context).colorScheme;
     PopupMenuEntry<String> item(String id, IconData icon, String label, [String keys = '', bool danger = false]) => PopupMenuItem(
           value: id,
-          height: 27,
+          height: 32,
           child: Row(children: [
             Icon(icon, size: 16, color: danger ? cs.error : cs.onSurfaceVariant),
             const SizedBox(width: 12),
@@ -847,11 +847,11 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       context: context,
       position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
       items: [
-        PopupMenuItem(value: 'open', height: 27, child: Text(tr('Conectare', 'Connect'))),
+        PopupMenuItem(value: 'open', height: 32, child: Text(tr('Conectare', 'Connect'))),
         const PopupMenuDivider(),
-        PopupMenuItem(value: 'rename', height: 27, child: Text(tr('Redenumește', 'Rename'))),
-        if (c.type == ConnType.ftp) PopupMenuItem(value: 'edit', height: 27, child: Text(tr('Editează', 'Edit'))),
-        PopupMenuItem(value: 'remove', height: 27, child: Text(tr('Elimină', 'Remove'))),
+        PopupMenuItem(value: 'rename', height: 32, child: Text(tr('Redenumește', 'Rename'))),
+        if (c.type == ConnType.ftp) PopupMenuItem(value: 'edit', height: 32, child: Text(tr('Editează', 'Edit'))),
+        PopupMenuItem(value: 'remove', height: 32, child: Text(tr('Elimină', 'Remove'))),
       ],
     );
     if (r == null || !mounted) return;
@@ -1002,8 +1002,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     Widget item(String label, String keys, VoidCallback? run, {bool? on}) => MenuItemButton(
           onPressed: run,
           style: const ButtonStyle(
-            minimumSize: WidgetStatePropertyAll(Size(230, 28)),
-            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+            minimumSize: WidgetStatePropertyAll(Size(250, 31)),
+            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
           ),
           leadingIcon: SizedBox(width: 16, child: on == true ? const Icon(Icons.check_rounded, size: 16) : null),
           trailingIcon: Padding(
@@ -1012,17 +1012,14 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           ),
           child: Text(label),
         );
-    const line = Divider(height: 7, thickness: 0.8);
+    const line = Divider(height: 11, thickness: 0.8, indent: 8, endIndent: 8);
     Widget menu(String label, List<Widget> children) => SubmenuButton(
           style: ButtonStyle(
-            minimumSize: const WidgetStatePropertyAll(Size(0, 24)),
-            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 9)),
+            minimumSize: const WidgetStatePropertyAll(Size(0, 28)),
+            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 11)),
             foregroundColor: WidgetStatePropertyAll(cs.onSurface),
           ),
-          menuStyle: MenuStyle(
-            shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
-            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4)),
-          ),
+          alignmentOffset: const Offset(0, 4),
           menuChildren: children,
           child: Text(label),
         );
@@ -1030,9 +1027,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           if (_target()) f();
         };
     return Container(
-      height: 25,
+      height: 36,
       color: bar,
-      padding: const EdgeInsets.symmetric(horizontal: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(children: [
         Expanded(
           child: Align(
@@ -1041,6 +1038,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
               style: const MenuStyle(
                 backgroundColor: WidgetStatePropertyAll(Colors.transparent),
                 elevation: WidgetStatePropertyAll(0),
+                side: WidgetStatePropertyAll(BorderSide.none),
                 padding: WidgetStatePropertyAll(EdgeInsets.zero),
               ),
               children: [
@@ -1108,10 +1106,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
             ),
           ),
         ),
-        Tooltip(
-          message: tr('Setări', 'Settings'),
-          child: InkWell(onTap: openSettings, child: SizedBox(width: 30, height: 25, child: Icon(Icons.settings_outlined, size: 17, color: cs.onSurfaceVariant))),
-        ),
+        IconButton(tooltip: tr('Setări', 'Settings'), onPressed: openSettings, icon: Icon(Icons.settings_outlined, size: 18, color: cs.onSurfaceVariant)),
       ]),
     );
   }
@@ -1125,31 +1120,38 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     SystemNavigator.pop();
   }
 
-  /// Total Commander's function-key bar (desktop).
+  /// The function keys, for the mouse and as a reminder (desktop).
   Widget _fnBar(ColorScheme cs) {
+    final d = DeskColors.of(cs, store.base);
     Widget key(String k, String label, VoidCallback onTap) => Expanded(
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(border: Border(left: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6))),
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: '$k $label'),
-                ]),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w500, color: cs.onSurface),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Material(
+              color: d.list,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.7))),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                hoverColor: d.hot,
+                child: Center(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '$k  ', style: TextStyle(fontWeight: FontWeight.w700, color: cs.primary)),
+                      TextSpan(text: label),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w500, color: cs.onSurface),
+                  ),
+                ),
               ),
             ),
           ),
         );
     return Container(
-      decoration: BoxDecoration(
-        color: DeskColors.of(cs, store.base).bar,
-        border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6)),
-      ),
+      height: 46,
+      color: d.bar,
+      padding: const EdgeInsets.fromLTRB(5, 8, 5, 8),
       child: Row(children: [
         key('F3', tr('Vizualizare', 'View'), _view),
         key('F4', tr('Editare', 'Edit'), _edit),
@@ -1157,7 +1159,6 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         key('F6', tr('Mutare', 'Move'), () => _target() ? copyMove(true) : null),
         key('F7', tr('Nou', 'New'), createNew),
         key('F8', tr('Ștergere', 'Delete'), () => _target() ? delete() : null),
-        key('Alt+F4', tr('Ieșire', 'Exit'), _exit),
       ]),
     );
   }
@@ -1384,8 +1385,12 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           bottom: false,
           child: Column(children: [
             if (desktop) _menuBar(cs),
-            Expanded(child: _panels(cs)),
-            JobBar(runner: runner),
+            Expanded(
+              child: desktop
+                  ? Container(color: DeskColors.of(cs, store.base).bar, padding: const EdgeInsets.symmetric(horizontal: 8), child: _panels(cs))
+                  : _panels(cs),
+            ),
+            desktop ? ColoredBox(color: DeskColors.of(cs, store.base).bar, child: JobBar(runner: runner)) : JobBar(runner: runner),
             desktop ? _fnBar(cs) : _bottomBar(cs),
           ]),
         ),
@@ -1403,7 +1408,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
   Widget _panels(ColorScheme cs) => LayoutBuilder(builder: (context, c) {
         final row = _sideBySide(MediaQuery.sizeOf(context));
         final total = row ? c.maxWidth : c.maxHeight;
-        final div = desktop ? 5.0 : 1.0;
+        final div = desktop ? 8.0 : 1.0;
         final a = ((total - div) * split).floorToDouble();
         Widget view(int i) => PanelView(
               key: ValueKey('panel$i'),
@@ -1424,7 +1429,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           height: row ? double.infinity : div,
           color: desktop ? DeskColors.of(cs, store.base).bar : cs.outlineVariant.withValues(alpha: 0.7),
         );
-        final zone = desktop ? 9.0 : 22.0;
+        final zone = desktop ? 10.0 : 22.0;
         final handle = Positioned(
           // Stacked: only around the grip, so it doesn't fight list scrolling.
           left: row ? a + div / 2 - zone / 2 : c.maxWidth / 2 - 60,

@@ -75,7 +75,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     setState(() {});
   }
 
-  Widget _div(ColorScheme cs) => Divider(height: 1, indent: 56, thickness: 0.6, color: cs.outlineVariant.withValues(alpha: 0.6));
+  Widget _div(ColorScheme cs) => Divider(height: 1, indent: desktop ? 40 : 56, thickness: 0.6, color: cs.outlineVariant.withValues(alpha: 0.6));
 
   Widget _switch(ColorScheme cs, IconData icon, String title, bool value, ValueChanged<bool> onChanged) => ToggleTile(
         icon: icon,
@@ -106,7 +106,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     List<Widget> between(List<Widget> items) => [
-          for (var i = 0; i < items.length; i++) ...[if (i > 0 && !desktop) _div(cs), items[i]],
+          for (var i = 0; i < items.length; i++) ...[if (i > 0) _div(cs), items[i]],
         ];
 
     final sections = <(IconData, String, List<Widget>)>[
@@ -327,42 +327,29 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       ]),
     ];
 
-    // Desktop: a window like TC's, categories on the left, one page on the right.
+    // Desktop: categories on the left, one page on the right.
     if (desktop) {
       final cur = sections[_section.clamp(0, sections.length - 1)];
       return Scaffold(
         appBar: PageBar(title: Text(tr('Setări', 'Settings'))),
-        body: Column(children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 0, 0),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Container(
-                  width: 160,
-                  decoration: BoxDecoration(color: cs.surfaceContainerLowest, border: Border.all(color: cs.outlineVariant)),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: ListView(children: [
-                      for (final (i, sec) in sections.indexed)
-                        ListTile(
-                          selected: i == _section,
-                          leading: Icon(sec.$1, size: 16),
-                          title: Text(sec.$2),
-                          onTap: () => setState(() => _section = i),
-                        ),
-                    ]),
+        body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            width: 176,
+            child: ListView(padding: const EdgeInsets.fromLTRB(10, 4, 6, 10), children: [
+              for (final (i, sec) in sections.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: ListTile(
+                    selected: i == _section,
+                    selectedColor: cs.primary,
+                    leading: Icon(sec.$1, size: 18),
+                    title: Text(sec.$2, style: TextStyle(fontWeight: i == _section ? FontWeight.w600 : FontWeight.w500)),
+                    onTap: () => setState(() => _section = i),
                   ),
                 ),
-                Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 14), children: cur.$3)),
-              ]),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              FilledButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('OK')),
             ]),
           ),
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(0, 0, 6, 16), children: cur.$3)),
         ]),
       );
     }
