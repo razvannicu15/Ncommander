@@ -38,6 +38,8 @@ import 'zip_page.dart';
 import 'desk.dart';
 import '../services/picture.dart';
 import 'viewer.dart';
+import '../services/updater.dart';
+import 'update_ui.dart';
 
 class CommanderPage extends StatefulWidget {
   const CommanderPage({super.key, this.autoLoad = true});
@@ -77,6 +79,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       p.addListener(_onPanel);
     }
     runner = JobRunner(() => context, _jobDone)..addListener(() => setState(() {}));
+    updateBlocked = () => runner.current != null;
+    if (myBuild != null) Timer(const Duration(seconds: 3), () => mounted ? autoUpdate(context) : null);
     if (widget.autoLoad) {
       for (final p in panels) {
         // A panel left on a server asks for the master password only when you unlock it.

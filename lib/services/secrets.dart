@@ -2,7 +2,8 @@
 //  1. always: sealed by the system (Windows DPAPI / Android Keystore), so the
 //     settings file is useless on another PC or phone;
 //  2. optionally: encrypted first with a key from the master password
-//     (PBKDF2-SHA256 + AES-256-GCM), asked once per session.
+//     (PBKDF2-SHA256 + AES-256-GCM), asked once per session. On Windows this
+//     replaces the first layer, so the settings can move to another PC.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -60,10 +61,16 @@ Future<bool> verifyCheck(SecretKey key, String check) async {
   return b != null && utf8.decode(b) == _check;
 }
 
-/// "v1:" + base64(system-sealed( 0|utf8  or  1|aes(utf8) )).
+/// Windows with a master password: only that password protects the secrets,
+/// so the program's folder works on any PC where you type it.
+bool portableSecrets = Platform.isWindows;
+
+/// "v1:" + base64(system-sealed( 0|utf8  or  1|aes(utf8) )), or
+/// "v2:" + base64(aes(utf8)) for the portable form.
 Future<String> sealSecret(String plain, {SecretKey? master}) async {
   if (plain.isEmpty) return '';
   final raw = Uint8List.fromList(utf8.encode(plain));
+  if (master != null && portableSecrets) return 'v2:${base64.encode(await aesSeal(master, raw))}';
   final inner = master == null ? Uint8List.fromList([0, ...raw]) : Uint8List.fromList([1, ...await aesSeal(master, raw)]);
   final sealed = await osSeal(inner, seal: true);
   if (sealed == null) throw StateError('system seal failed');
@@ -80,6 +87,7 @@ class Opened {
 
 Future<Opened> openSecret(String sealed) async {
   if (sealed.isEmpty) return const Opened(plain: '');
+  if (sealed.startsWith('v2:')) return Opened(locked: base64.decode(sealed.substring(3)));
   if (!sealed.startsWith('v1:')) return Opened(plain: sealed); // older files: clear text
   final inner = await osSeal(base64.decode(sealed.substring(3)), seal: false);
   if (inner == null || inner.isEmpty) return const Opened();

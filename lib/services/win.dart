@@ -438,3 +438,31 @@ RawPicture? winMetafileSync(String path, int px) {
       ..free(name);
   }
 }
+
+// ------------------------------------------------------- program folder
+
+/// The folder Ncommander.exe is in ("/" separated).
+final String programDir = File(Platform.resolvedExecutable).parent.path.replaceAll(r'\', '/');
+
+bool folderWritable(String dir) {
+  final f = File('$dir/.nc_${DateTime.now().microsecondsSinceEpoch}');
+  try {
+    f.writeAsBytesSync(const []);
+    f.deleteSync();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Waits until the process [id] has ended, at most [ms].
+void winWaitExit(int id, int ms) {
+  if (id == 0) return;
+  final open = _k32.lookupFunction<IntPtr Function(Uint32, Int32, Uint32), int Function(int, int, int)>('OpenProcess');
+  final wait = _k32.lookupFunction<Uint32 Function(IntPtr, Uint32), int Function(int, int)>('WaitForSingleObject');
+  final close = _k32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
+  final h = open(0x00100000, 0, id); // SYNCHRONIZE
+  if (h == 0) return;
+  wait(h, ms);
+  close(h);
+}

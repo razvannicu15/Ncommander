@@ -116,32 +116,18 @@ goto pause_menu
 
 rem ---------------------------------------------------------- 6. windows
 :windows
-set "WIN_DIR=%APP_DIR%\win"
-set "WZIP=%OUT_DIR%\Ncommander-windows.zip"
+set "SETUP=%OUT_DIR%\Ncommander-setup.exe"
 if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
 echo.
-echo   Descarc Ncommander-windows.zip ...
-curl -L -f --progress-bar -o "%WZIP%.part" "%DL_URL%/Ncommander-windows.zip"
+echo   Descarc Ncommander-setup.exe ...
+curl -L -f --progress-bar -o "%SETUP%.part" "%DL_URL%/Ncommander-setup.exe"
 if errorlevel 1 (
-  del /q "%WZIP%.part" >nul 2>&1
+  del /q "%SETUP%.part" >nul 2>&1
   echo   Descarcarea a esuat. Verifica build-ul: https://github.com/razvannicu15/ncommander/actions
   goto pause_menu
 )
-move /y "%WZIP%.part" "%WZIP%" >nul
-taskkill /im Ncommander.exe /f >nul 2>&1
-if exist "%WIN_DIR%" rmdir /s /q "%WIN_DIR%"
-mkdir "%WIN_DIR%"
-tar -xf "%WZIP%" -C "%WIN_DIR%"
-if errorlevel 1 (
-  echo   Dezarhivarea a esuat.
-  goto pause_menu
-)
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Ncommander.lnk'); $s.TargetPath='%WIN_DIR%\Ncommander.exe'; $s.WorkingDirectory='%WIN_DIR%'; $s.Save()" >nul 2>&1
-echo.
-echo   ======  GATA  ======
-echo   Instalat in: %WIN_DIR%
-echo   Scurtatura: Desktop\Ncommander
-start "" "%WIN_DIR%\Ncommander.exe"
+move /y "%SETUP%.part" "%SETUP%" >nul
+start "" "%SETUP%"
 goto pause_menu
 
 rem ============================================================ helpers

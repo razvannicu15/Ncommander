@@ -56,7 +56,14 @@ La prima pornire aplicația cere **acces la toate fișierele** (necesar pentru u
 
 Bara de discuri de deasupra fiecărui panou are în dreapta butonul **FTP**: lista serverelor salvate se deschide în panoul respectiv (Enter / dublu-clic conectează, click dreapta: redenumire, editare, eliminare; ultimul rând adaugă un server). Meniul lateral păstrează doar folderele obișnuite și favoritele.
 
-`Ncommander-windows.zip` din release-ul „latest” (sau opțiunea **[6]** din `Ncommander.bat`, care îl instalează în `D:\Apps\Ncommander\win` și pune o scurtătură pe Desktop).
+**Instalare:** `Ncommander-setup.exe` de pe [noraz.ro/ncommander](https://noraz.ro/ncommander/) (fără drepturi de administrator) sau varianta portabilă ZIP.
+
+**Setări:** `Ncommander.json`, în folderul programului. Cu o parolă principală, folderul merge cu tot cu conexiuni pe orice PC; fără ea, parolele salvate se pot citi doar pe PC-ul pe care au fost introduse.
+
+**Actualizare:** la pornire programul citește `version.json` de pe noraz.ro (sau din release-ul „latest” de pe GitHub), descarcă pachetul, îi verifică mărimea și SHA-256 și îl pune în loc la următoarea pornire sau la „Repornește”.
+
+**Publicare:** la fiecare push pe `main`, după teste, job-ul `site` urcă pachetele, pagina din `site/` și `version.json` prin FTP. Secrete necesare: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, pentru un cont FTP care se deschide direct în folderul `ncommander` al site-ului. `privacy.html` nu e în repo și rămâne cum e pe server.
+
 Discuri locale și de rețea, FTP, aceleași teme. Google Drive se conectează prin browser, OneDrive cu un cod scurt pe pagina Microsoft (fără adresă de întoarcere în Azure).
 Taste Total Commander (merg și cu tastatură pe telefon); comenzile lucrează pe selecție sau, fără selecție, pe rândul cu cursorul:
 - săgeți, PgUp/PgDn, Home/End mută cursorul; Shift+săgeți selectează; Insert selectează și coboară; Space selectează

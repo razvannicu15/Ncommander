@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ncommander · norAz</title>
+<meta name="description" content="Manager de fișiere cu două panouri pentru Windows și Android. Fără reclame.">
+<link rel="icon" href="icon.png">
+<!-- NORAZ_META_START -->
+<link rel="canonical" href="https://noraz.ro/ncommander/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="norAz">
+<meta property="og:title" content="Ncommander · norAz">
+<meta property="og:description" content="Manager de fișiere cu două panouri pentru Windows și Android. Fără reclame.">
+<meta property="og:url" content="https://noraz.ro/ncommander/">
+<meta property="og:image" content="https://noraz.ro/ncommander/icon.png">
+<!-- NORAZ_META_END -->
+<style>
+:root{--bg:#ebeff5;--card:#fff;--ink:#17202c;--dim:#566273;--line:#d3dae4;--accent:#0b57d0;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1c2026;--ink:#e7ebf0;--dim:#a3aebc;--line:#343b45;--accent:#a8c7fa;--on:#062e6f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:28px 20px 40px}
+header{display:flex;align-items:center;gap:14px}
+header img{width:52px;height:52px;border-radius:13px}
+h1{font-size:26px;line-height:1.15;margin:0}
+.by{color:var(--dim);font-size:14px}
+.lang{margin-left:auto;background:none;border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:10px 15px;font-family:inherit;font-size:14px;font-weight:600;line-height:1;cursor:pointer}
+.lead{font-size:clamp(22px,4vw,32px);line-height:1.25;font-weight:650;letter-spacing:-.01em;margin:34px 0 22px;max-width:21em;text-wrap:balance}
+.get{display:flex;flex-wrap:wrap;gap:10px}
+.get a{display:block;text-decoration:none;border-radius:11px;padding:12px 20px;font-weight:650;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.get a.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.get small{display:block;font-weight:400;opacity:.85;font-size:13px}
+.ver{color:var(--dim);font-size:14px;margin:12px 0 30px}
+.shot{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+.two{display:grid;gap:0 36px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));margin:30px 0}
+.two div{border-top:1px solid var(--line);padding:14px 0 16px}
+.two b{display:block}
+.two div>span{color:var(--dim);font-size:15px}
+a{color:var(--accent)}
+.note{color:var(--dim);font-size:15px;max-width:46em}
+footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);color:var(--dim);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 18px}
+main [lang=en]{display:none}
+.en main [lang=en]{display:revert}
+.en main [lang=ro]{display:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="icon.png" alt="">
+  <div><h1>Ncommander</h1><span class="by"><span lang="ro">fără reclame · by norAz</span><span lang="en">no ads · by norAz</span></span></div>
+  <button class="lang" type="button" id="lang" aria-label="Română / English">EN</button>
+</header>
+
+<p class="lead"><span lang="ro">Manager de fișiere cu două panouri, pentru Windows și Android.</span><span lang="en">A dual-pane file manager for Windows and Android.</span></p>
+
+<div class="get">
+  <a class="main" href="files/{{SETUP}}"><span lang="ro">Descarcă pentru Windows</span><span lang="en">Download for Windows</span><small>Installer · {{SETUP_MB}} MB</small></a>
+  <a href="files/{{ZIP}}"><span lang="ro">Portabil</span><span lang="en">Portable</span><small>ZIP · {{ZIP_MB}} MB</small></a>
+  <a href="files/{{APK}}">Android<small>APK · {{APK_MB}} MB</small></a>
+</div>
+<p class="ver"><span lang="ro">Versiunea {{VERSION}} din {{DATE}}. Pe Windows se actualizează singur.</span><span lang="en">Version {{VERSION}}, {{DATE}}. Updates itself on Windows.</span></p>
+
+<img class="shot" src="panouri.webp" width="1024" height="720" alt="Ncommander, Windows">
+
+<div class="two">
+  <div><b><span lang="ro">Tastele din Total Commander</span><span lang="en">Total Commander keys</span></b><span><span lang="ro">F3 - F8, Ctrl+M, Alt+F7, Ctrl+Q, selecție cu Insert și Space.</span><span lang="en">F3 to F8, Ctrl+M, Alt+F7, Ctrl+Q, selection with Insert and Space.</span></span></div>
+  <div><b>FTP, Google Drive, OneDrive</b><span><span lang="ro">Se deschid în panou ca orice disc, cu contul tău.</span><span lang="en">They open in a panel like any disk, with your own account.</span></span></div>
+  <div><b><span lang="ro">Vizualizare cu F3</span><span lang="en">Viewer on F3</span></b><span><span lang="ro">Imagini, PDF, Word, Excel, PowerPoint, video, cod, fonturi, PSD, STL, DXF.</span><span lang="en">Pictures, PDF, Word, Excel, PowerPoint, video, code, fonts, PSD, STL, DXF.</span></span></div>
+  <div><b><span lang="ro">Arhive ZIP ca foldere</span><span lang="en">ZIP archives as folders</span></b><span><span lang="ro">Copiezi, ștergi, redenumești și editezi direct în arhivă.</span><span lang="en">Copy, delete, rename and edit right inside the archive.</span></span></div>
+</div>
+
+<img class="shot" src="vizualizare.webp" width="1024" height="647" loading="lazy" alt="Ncommander F3">
+
+<p class="note" lang="ro" style="margin-top:26px">Installerul nu e semnat digital, așa că Windows poate afișa un avertisment la prima rulare: „More info”, apoi „Run anyway”. Setările stau în folderul programului, în Ncommander.json.</p>
+<p class="note" lang="en" style="margin-top:26px">The installer isn't digitally signed, so Windows may show a warning the first time: "More info", then "Run anyway". Settings live in the program's folder, in Ncommander.json.</p>
+<p class="note" lang="ro">Aplicația rulează pe dispozitivul tău, nu are reclame și nu colectează date. La pornire citește de pe noraz.ro sau GitHub numărul ultimei versiuni; o poți opri din Setări, Despre.</p>
+<p class="note" lang="en">The app runs on your device, has no ads and collects no data. At start it reads the latest version number from noraz.ro or GitHub; you can turn this off in Settings, About.</p>
+
+<footer><span>© norAz · noraz.ro</span><a href="privacy.html" lang="ro">Politica de confidențialitate</a><a href="privacy.html#en" lang="en">Privacy policy</a></footer>
+</main>
+<script>
+(function(){
+  var h=document.documentElement,b=document.getElementById('lang');
+  function set(en){h.classList.toggle('en',en);h.lang=en?'en':'ro';b.textContent=en?'RO':'EN'}
+  var s=null;try{s=localStorage.getItem('nc_lang')}catch(e){}
+  set(s?s==='en':!/^ro/i.test(navigator.language||'ro'));
+  b.onclick=function(){var en=!h.classList.contains('en');set(en);try{localStorage.setItem('nc_lang',en?'en':'ro')}catch(e){}};
+})();
+</script>
+</body>
+</html>

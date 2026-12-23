@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,9 +12,12 @@ import 'services/store.dart';
 import 'services/win.dart';
 import 'ui/commander_page.dart';
 import 'ui/desk.dart';
+import 'services/updater.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // An update waiting beside the program goes in before anything opens.
+  if (await updateOnStart(args)) exit(0);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   Native.init();
   systemAccent = await Native.systemAccent();

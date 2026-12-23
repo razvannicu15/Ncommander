@@ -1,0 +1,7 @@
+AddType application/vnd.android.package-archive .apk
+AddType image/webp .webp
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

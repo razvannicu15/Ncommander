@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import '../core/i18n.dart';
 import '../core/themes.dart';
 import '../models/entry.dart';
 import 'secrets.dart';
+import 'win.dart';
 
 enum PanelLayout { auto, sideBySide, stacked }
 
@@ -158,6 +160,9 @@ class Store extends ChangeNotifier {
 
   /// Desktop: details panel in the viewer; preview in the other panel.
   bool viewerInfo = true;
+
+  /// New versions are downloaded and installed by themselves.
+  bool autoUpdate = true;
   bool preview = false;
 
   /// Thumbnail grid (TC Ctrl+Shift+F1); wins over [table].
@@ -190,8 +195,7 @@ class Store extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      _file = File('${dir.path}/ncommander.json');
+      _file = await _settingsFile();
       if (await _file!.exists()) {
         fromJson(jsonDecode(await _file!.readAsString()) as Map<String, dynamic>);
         final legacy = await _openAll();
@@ -204,6 +208,23 @@ class Store extends ChangeNotifier {
       } catch (_) {}
     }
     setLanguage(language);
+  }
+
+  /// Windows: Ncommander.json beside the program, so the folder can be moved
+  /// or carried on a stick with everything in it. Settings from older
+  /// versions (AppData) are taken over once. A folder that can't be written
+  /// to (Program Files) keeps them in AppData.
+  Future<File> _settingsFile() async {
+    File old(Directory d) => File('${d.path}/ncommander.json');
+    if (!Platform.isWindows || !folderWritable(programDir)) return old(await getApplicationSupportDirectory());
+    final f = File('$programDir/Ncommander.json');
+    if (!f.existsSync()) {
+      try {
+        final o = old(await getApplicationSupportDirectory());
+        if (o.existsSync()) o.copySync(f.path);
+      } catch (_) {}
+    }
+    return f;
   }
 
   T _enum<T extends Enum>(List<T> values, Object? name, T fallback) =>
@@ -242,6 +263,7 @@ class Store extends ChangeNotifier {
     showFreeSpace = s['free'] ?? true;
     driveBar = s['drives'] ?? true;
     viewerInfo = s['vinfo'] ?? true;
+    autoUpdate = s['update'] ?? true;
     preview = s['preview'] ?? false;
     grid = s['grid'] ?? false;
     fontScale = ((s['font'] as num?)?.toDouble() ?? 1.0).clamp(0.85, 1.25);
@@ -283,6 +305,7 @@ class Store extends ChangeNotifier {
           'free': showFreeSpace,
           'drives': driveBar,
           'vinfo': viewerInfo,
+          'update': autoUpdate,
           'preview': preview,
           'tcLook': true,
           'syncSkip': syncSkip,
@@ -342,7 +365,8 @@ class Store extends ChangeNotifier {
       if (c.sealedPassword.isNotEmpty) {
         final o = await openSecret(c.sealedPassword);
         c.password = o.plain ?? '';
-        c._fromPwd = o.plain;
+        // Sealed on another PC: can't be read here, but it stays in the file.
+        c._fromPwd = o.plain ?? '';
         c.lockedPwd = o.locked;
       } else if (c.password.isNotEmpty) {
         legacy = true;
@@ -350,7 +374,7 @@ class Store extends ChangeNotifier {
       if (c.sealedToken.isNotEmpty) {
         final o = await openSecret(c.sealedToken);
         c.token = o.plain ?? '';
-        c._fromTok = o.plain;
+        c._fromTok = o.plain ?? '';
         c.lockedTok = o.locked;
       } else if (c.token.isNotEmpty) {
         legacy = true;
@@ -401,6 +425,14 @@ class Store extends ChangeNotifier {
             c.lockedTok = null;
           }
         }
+        // Sealed by an older version for this PC only: make them portable.
+        if (portableSecrets && conns.any((c) => c.sealedPassword.startsWith('v1:') || c.sealedToken.startsWith('v1:'))) {
+          for (final c in conns) {
+            if (c.password.isNotEmpty) c._fromPwd = null;
+            if (c.token.isNotEmpty) c._fromTok = null;
+          }
+          unawaited(save(notify: false));
+        }
         return true;
       }
       wrong = true;
@@ -416,8 +448,8 @@ class Store extends ChangeNotifier {
     masterCheck = await makeCheck(key);
     _master = key;
     for (final c in conns) {
-      c._fromPwd = null;
-      c._fromTok = null;
+      if (c.password.isNotEmpty) c._fromPwd = null;
+      if (c.token.isNotEmpty) c._fromTok = null;
     }
     await save();
     return true;
@@ -429,8 +461,8 @@ class Store extends ChangeNotifier {
     masterCheck = null;
     _master = null;
     for (final c in conns) {
-      c._fromPwd = null;
-      c._fromTok = null;
+      if (c.password.isNotEmpty) c._fromPwd = null;
+      if (c.token.isNotEmpty) c._fromTok = null;
     }
     await save();
     return true;

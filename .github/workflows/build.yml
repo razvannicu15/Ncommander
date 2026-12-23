@@ -130,6 +130,14 @@ jobs:
           fi
           gh release upload "$TAG" Ncommander-android.apk -R "$REPO" --clobber
 
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: android
+          path: Ncommander-android.apk
+          retention-days: 3
+          compression-level: 0
+
   windows:
     name: Windows EXE
     runs-on: windows-latest
@@ -167,8 +175,27 @@ jobs:
             --dart-define=BUILD=$BUILD --dart-define="BUILT=$BUILT" \
             --dart-define="GOOGLE_DESKTOP_ID=$GOOGLE_DESKTOP_ID" --dart-define="GOOGLE_DESKTOP_SECRET=$GOOGLE_DESKTOP_SECRET"
           mv build/windows/x64/runner/Release/ncommander.exe build/windows/x64/runner/Release/Ncommander.exe
+          # The Visual C++ runtime beside the program: works on a clean PC too.
+          cp /c/Windows/System32/{msvcp140,vcruntime140,vcruntime140_1}.dll build/windows/x64/runner/Release/
           cd build/windows/x64/runner/Release && 7z a -tzip "$GITHUB_WORKSPACE/Ncommander-windows.zip" . >/dev/null
           ls -la "$GITHUB_WORKSPACE/Ncommander-windows.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          $src = Resolve-Path 'build\windows\x64\runner\Release'
+          & $iscc /Q "/DVersion=0.1.$(100 + $env:GITHUB_RUN_NUMBER)" "/DSource=$src" "/O$env:GITHUB_WORKSPACE" tool\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item Ncommander-setup.exe | Format-List Name, Length
+
+      - name: Install, update and uninstall for real
+        shell: pwsh
+        run: |
+          # A clean copy: the program writes its settings where it runs.
+          Copy-Item 'build\windows\x64\runner\Release' "$env:TEMP\nc_release" -Recurse
+          ./tool/test_install.ps1 -Setup "$env:GITHUB_WORKSPACE\Ncommander-setup.exe" -Release "$env:TEMP\nc_release"
 
       - name: Windows tests (Recycle Bin)
         run: flutter test test/win_test.dart
@@ -229,4 +256,59 @@ jobs:
           gh release view latest -R "$REPO" >/dev/null 2>&1 || \
             gh release create latest -R "$REPO" --target "$GITHUB_SHA" --latest \
               --title "Ncommander - ultima versiune" --notes "Build automat." || true
-          gh release upload latest Ncommander-windows.zip -R "$REPO" --clobber
+          gh release upload latest Ncommander-windows.zip Ncommander-setup.exe -R "$REPO" --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            Ncommander-windows.zip
+            Ncommander-setup.exe
+          retention-days: 3
+          compression-level: 0
+
+  # Only when both systems built and passed their tests: the page, the
+  # packages and version.json, which every installed copy reads at start.
+  site:
+    name: noraz.ro/ncommander
+    needs: [android, windows]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: version.json and page
+        run: |
+          python3 tool/make_site.py $((100 + GITHUB_RUN_NUMBER)) "$(TZ=Europe/Bucharest date +%F)" packages
+          gh release upload latest out/github/version.json -R "$REPO" --clobber
+      - name: No server set
+        if: env.FTP_SERVER == ''
+        run: echo "::notice::FTP_SERVER / FTP_USERNAME / FTP_PASSWORD are not set, so noraz.ro was not updated."
+      # Packages first, then the files that point to them.
+      - name: Upload packages
+        if: env.FTP_SERVER != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./out/files/
+          server-dir: ./files/
+          timeout: 120000
+      - name: Upload page
+        if: env.FTP_SERVER != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./out/site/
+          server-dir: ./
+          timeout: 120000

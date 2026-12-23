@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import '../core/i18n.dart';
 import '../core/platform.dart';
 import '../core/themes.dart';
-import '../services/http.dart';
 import '../services/native.dart';
 import '../services/store.dart';
 import 'dialogs.dart';
 import 'theme_preview.dart';
 import 'widgets.dart';
 import 'desk.dart';
+import '../services/updater.dart';
+import 'update_ui.dart';
 
 /// Set by CI: --dart-define=BUILD=123 --dart-define=BUILT=22.11 14:58
 const _build = String.fromEnvironment('BUILD');
@@ -27,25 +28,12 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver {
   bool? _access;
   int _section = 0;
-  int? _latest; // build number of the published APK
-
-  static const _repo = 'razvannicu15/Ncommander';
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _check();
-    _checkUpdate();
-  }
-
-  Future<void> _checkUpdate() async {
-    try {
-      final r = await Http.send('GET', Uri.parse('https://api.github.com/repos/$_repo/releases/tags/latest'),
-          headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'Ncommander'}).timeout(const Duration(seconds: 10));
-      final m = RegExp(r'0\.1\.(\d+)').firstMatch('${r.json['body'] ?? ''}');
-      if (mounted && m != null) setState(() => _latest = int.parse(m.group(1)!));
-    } catch (_) {}
+    updater.check(fetch: false);
   }
 
   @override
@@ -84,23 +72,28 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
         onChanged: (v) => _set(() => onChanged(v)),
       );
 
-  Widget _updateTile(ColorScheme cs) {
-    final mine = int.tryParse(_build);
-    final newer = _latest != null && (mine == null || _latest! > mine);
-    return ListTile(
-      leading: Icon(newer ? Icons.system_update_rounded : Icons.update_rounded, color: newer ? cs.primary : null),
-      title: Text(tr('Actualizări', 'Updates')),
-      subtitle: newer ? Text(tr('Versiune nouă: 0.1.$_latest', 'New version: 0.1.$_latest')) : null,
-      trailing: _latest == null
-          ? Text('…', style: TextStyle(color: cs.onSurfaceVariant))
-          : newer
-              ? FilledButton.tonal(
-                  onPressed: () => Native.openUrl('https://github.com/$_repo/releases/download/latest/${Platform.isWindows ? 'Ncommander-windows.zip' : 'Ncommander-android.apk'}'),
-                  child: Text(tr('Descarcă', 'Download')),
-                )
-              : Text(tr('La zi', 'Up to date'), style: TextStyle(fontWeight: FontWeight.w600, color: cs.primary)),
-    );
-  }
+  /// What the update is doing, and the one button that makes sense now.
+  Widget _updateTile(ColorScheme cs) => ListenableBuilder(
+        listenable: updater,
+        builder: (context, _) {
+          final u = updater, r = u.release;
+          final busy = Text(u.step == UpdateStep.downloading ? '${(u.progress * 100).round()}%' : '…', style: TextStyle(color: cs.onSurfaceVariant));
+          return ListTile(
+            leading: Icon(Icons.system_update_alt_rounded, color: u.step == UpdateStep.ready || u.step == UpdateStep.available ? cs.primary : null),
+            title: Text(tr('Actualizări', 'Updates')),
+            subtitle: r != null && (u.step == UpdateStep.available || u.step == UpdateStep.downloading || u.step == UpdateStep.ready)
+                ? Text(tr('Versiune nouă: ${r.version}', 'New version: ${r.version}'))
+                : null,
+            trailing: switch (u.step) {
+              UpdateStep.available => FilledButton.tonal(onPressed: () => installUpdate(context), child: Text(tr('Actualizează', 'Update'))),
+              UpdateStep.ready => FilledButton.tonal(onPressed: () => installUpdate(context), child: Text(Platform.isAndroid ? tr('Instalează', 'Install') : tr('Repornește', 'Restart'))),
+              UpdateStep.current => Text(tr('La zi', 'Up to date'), style: TextStyle(fontWeight: FontWeight.w600, color: cs.primary)),
+              UpdateStep.failed => TextButton(onPressed: () => u.check(fetch: false), child: Text(tr('Verifică', 'Check'))),
+              _ => busy,
+            },
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -313,6 +306,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               subtitle: Text(tr('Fără reclame · by norAz', 'No ads · by norAz')),
             ),
             _updateTile(cs),
+            _switch(cs, Icons.autorenew_rounded, tr('Actualizare automată', 'Automatic updates'), store.autoUpdate, (v) => store.autoUpdate = v),
             if (!Platform.isWindows)
             ListTile(
               leading: Icon(_access == true ? Icons.verified_user_outlined : Icons.lock_outline_rounded),
