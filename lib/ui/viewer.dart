@@ -270,7 +270,7 @@ int previewBox(Size px) => math.max(px.width, px.height).ceil().clamp(600, 3000)
 
 /// Archive / FTP / cloud file on its way to the cache.
 class _Fetching extends StatefulWidget {
-  const _Fetching({required this.entry, required this.onDone});
+  const _Fetching({super.key, required this.entry, required this.onDone});
   final Entry entry;
   final void Function(String) onDone;
   @override
