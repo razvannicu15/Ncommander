@@ -40,7 +40,7 @@ enum PanelAction {
 
 /// Fixed height of a compact (single-line) row; detailed rows size themselves.
 double rowHeight(BuildContext context) =>
-    MediaQuery.textScalerOf(context).scale((desktop ? (store.compact ? 21.0 : 25.0) : (store.compact ? 38.0 : 44.0)) * store.fontScale);
+    MediaQuery.textScalerOf(context).scale((desktop ? (store.compact ? 20.0 : 24.0) : (store.compact ? 38.0 : 44.0)) * store.fontScale);
 
 /// Sizes and dates in the compact table; the desktop uses the name's size, as TC.
 double get _numSize => (desktop ? 12.4 : 12.5) * store.fontScale;
@@ -81,9 +81,9 @@ double _textW(BuildContext context, String t, double size) {
 /// never gets cut. The date drops out when the panel is too narrow.
 (double, double) tableCols(BuildContext context, double width) {
   final f = _numSize;
-  final sizeW = _textW(context, '999,9 MB', f) + 12;
+  final sizeW = _textW(context, desktop ? '1023,99 M' : '999,9 MB', f) + (desktop ? 20 : 12);
   final dateW = _textW(context, desktop ? '22.11.2026 14:05' : '22.11.2026', f) + 14;
-  final icon = 12 + 24 * store.fontScale * dz + 12;
+  final icon = (desktop ? 7 : 24) + 24 * store.fontScale * dz;
   return (sizeW, width - icon - sizeW - dateW - 12 >= 110 ? dateW : 0);
 }
 
@@ -324,7 +324,7 @@ class _PanelViewState extends State<PanelView> {
         if (!widget.active) widget.onActivate();
       },
       child: Container(
-        color: cs.surface,
+        color: desktop ? _d(cs).list : cs.surface,
         child: Column(children: [
           if (desktop && store.driveBar) _driveBar(cs),
           if (desktop) _pathLine(cs) else _header(cs),
@@ -346,6 +346,9 @@ class _PanelViewState extends State<PanelView> {
       ),
     );
   }
+
+  DeskColors _d(ColorScheme cs) => DeskColors.of(cs, store.base);
+  String _size(int v) => desktop ? fmtSizeTc(v) : fmtSize(v);
 
   // ---------------------------------------------------------------- header
 
@@ -430,29 +433,30 @@ class _PanelViewState extends State<PanelView> {
 
   String? _dirSize(Entry e) {
     final v = p.dirSizes[e.path];
-    return v != null ? fmtSize(v) : (p.measuring.contains(e.path) ? '…' : null);
+    return v != null ? _size(v) : (p.measuring.contains(e.path) ? '…' : null);
   }
 
   /// Desktop: tabs, then the path on one coloured line, as in Total Commander.
   /// Every part of the path can be clicked.
   Widget _pathLine(ColorScheme cs) {
     final active = widget.active;
-    final fg = active ? cs.onPrimary : cs.onSurface;
+    final d = _d(cs);
+    final fg = d.onPath;
     final crumbs = p.crumbs();
     final local = !p.remote && p.path.length > 1 && p.path[1] == ':';
     final sepText = local ? r'\' : '/';
-    final style = TextStyle(fontSize: 12.6, fontWeight: FontWeight.w600, color: fg, height: 1.1);
+    final style = TextStyle(fontSize: 12.6, fontWeight: FontWeight.w500, color: fg, height: 1.1);
     final marked = store.isBookmarked(p.path);
     Widget btn(IconData icon, String tip, VoidCallback onTap) => Tooltip(
           message: tip,
           waitDuration: const Duration(milliseconds: 400),
-          child: InkWell(onTap: onTap, child: SizedBox(width: 24, height: 24, child: Icon(icon, size: 16, color: fg))),
+          child: InkWell(onTap: onTap, child: SizedBox(width: 22, height: 21, child: Icon(icon, size: 16, color: fg))),
         );
     return Column(children: [
       if (p.tabs.length > 1) ColoredBox(color: cs.surfaceContainer, child: _tabs(cs)),
       Container(
-        height: 24,
-        color: active ? cs.primary : cs.surfaceContainerHighest,
+        height: 21,
+        color: active ? d.pathOn : d.pathOff,
         child: Row(children: [
           btn(_rootIcon(), tr('Locații', 'Locations'), () {
             widget.onActivate();
@@ -491,7 +495,7 @@ class _PanelViewState extends State<PanelView> {
             widget.onActivate();
             widget.onAction(PanelAction.bookmark);
           }),
-          SizedBox(width: 26, height: 24, child: _menu(cs, color: fg)),
+          SizedBox(width: 24, height: 21, child: _menu(cs, color: fg)),
           const SizedBox(width: 4),
         ]),
       ),
@@ -506,22 +510,33 @@ class _PanelViewState extends State<PanelView> {
       e.isDir ? dirs++ : files++;
     }
     final some = files + dirs > 0;
-    final net = isNetList(p.path);
+    final e = widget.active && !some ? p.cursorEntry : null;
+    final d = _d(cs);
+    final style = TextStyle(
+        fontSize: 12.2, fontWeight: FontWeight.w500, color: some ? d.marked : cs.onSurface, fontFeatures: const [FontFeature.tabularFigures()]);
+    final (sizeW, dateW) = tableCols(context, _width);
     return Container(
       height: 21,
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(color: cs.surfaceContainerLow, border: Border(top: BorderSide(color: cs.outlineVariant, width: 0.6))),
-      child: Text(
-        net
-            ? ''
-            : tr('${fmtSize(bytes)} / ${fmtSize(p.allBytes)} în $files / ${p.fileCount} fișiere, $dirs / ${p.dirCount} foldere',
-                '${fmtSize(bytes)} / ${fmtSize(p.allBytes)} in $files / ${p.fileCount} files, $dirs / ${p.dirCount} folders'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 11.8, color: some ? markedColor(cs) : cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]),
-      ),
+      decoration: BoxDecoration(color: d.bar, border: Border(top: BorderSide(color: cs.outlineVariant, width: 0.8))),
+      child: isNetList(p.path)
+          ? null
+          : e != null
+              // Active panel, nothing selected: the file under the cursor.
+              ? Row(children: [
+                  Expanded(child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+                  Text(e.isDir ? (_dirSize(e) ?? '<DIR>') : fmtSizeTc(e.size), style: style),
+                  SizedBox(width: dateW > 0 ? dateW : sizeW + 60, child: Text(fmtDeskDate(e.modified), textAlign: TextAlign.right, maxLines: 1, style: style)),
+                ])
+              : Text(
+                  tr('${fmtSizeTc(bytes)} / ${fmtSizeTc(p.allBytes)} în $files / ${p.fileCount} fișiere, $dirs / ${p.dirCount} foldere',
+                      '${fmtSizeTc(bytes)} / ${fmtSizeTc(p.allBytes)} in $files / ${p.fileCount} file(s), $dirs / ${p.dirCount} dir(s)'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
     );
   }
 
@@ -542,124 +557,119 @@ class _PanelViewState extends State<PanelView> {
     );
   }
 
-  /// Total Commander's drive buttons: one per disk, the current one lit.
+  /// Total Commander's drive line: disks, FTP, cloud, root, up, free space.
   Widget _driveBar(ColorScheme cs) => ValueListenableBuilder(
         valueListenable: volumes,
         builder: (context, list, _) {
+          final d = _d(cs);
           final cur = !p.remote && p.path.length > 1 && p.path[1] == ':' ? p.path.substring(0, 2).toUpperCase() : null;
-          // Labels ("Windows", "Date") when the panel has room for them.
-          final labels = _width >= 120.0 * list.length + 160;
+          final here = list.where((v) => v.path.substring(0, 2) == cur).firstOrNull;
+          Widget text(String t, String tip, VoidCallback onTap) =>
+              _barButton(d, tip, false, onTap, SizedBox(width: 12, child: Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w600, color: cs.onSurface))));
           return Container(
-            height: 31,
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45), width: 0.6)),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  children: [
-                    for (final v in list) _driveButton(cs, v, v.path.substring(0, 2) == cur, labels),
-                  ],
-                ),
-              ),
-              // Same height and spacing as the drive buttons, whatever is on the right.
-              _netButton(cs, netFtp, Icons.dns_outlined, 'FTP', p.path == netFtp || p.conn?.type == ConnType.ftp),
-              const SizedBox(width: 5),
-              _netButton(cs, netCloud, Icons.cloud_outlined, 'Cloud', p.path == netCloud || p.conn?.type == ConnType.gdrive || p.conn?.type == ConnType.onedrive),
-              if (cur != null && p.total > 0)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 10),
-                    child: Text(tr('${fmtSize(p.free)} liber din ${fmtSize(p.total)}', '${fmtSize(p.free)} free of ${fmtSize(p.total)}'),
-                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()])),
+            height: 27,
+            color: d.bar,
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              children: [
+                for (final v in list) _driveButton(cs, d, v, v.path.substring(0, 2) == cur),
+                const SizedBox(width: 4),
+                _netButton(cs, d, netFtp, Icons.dns_outlined, 'FTP', p.path == netFtp || p.conn?.type == ConnType.ftp),
+                _netButton(cs, d, netCloud, Icons.cloud_outlined, 'Cloud',
+                    p.path == netCloud || p.conn?.type == ConnType.gdrive || p.conn?.type == ConnType.onedrive),
+                const SizedBox(width: 4),
+                text(r'\', tr('Rădăcina discului', 'Root of the drive'), () {
+                  widget.onActivate();
+                  final z = p.zipFile;
+                  if (z != null) {
+                    p.go(rootOf(p.path));
+                  } else if (p.conn != null) {
+                    p.go(rootOf(p.path));
+                  } else if (here != null) {
+                    p.go(here.path);
+                  }
+                }),
+                text('..', tr('Un nivel mai sus (Backspace)', 'Up one level (Backspace)'), () {
+                  widget.onActivate();
+                  if (!p.atRoot && !p.atVolumeRoot) p.up();
+                }),
+                if (p.total > 0)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        '${here != null && here.label.isNotEmpty ? '[${here.label}]  ' : ''}${tr('${fmtSizeTc(p.free)} liber din ${fmtSizeTc(p.total)}', '${fmtSizeTc(p.free)} of ${fmtSizeTc(p.total)} free')}',
+                        style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w500, color: cs.onSurface, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
+                    ),
                   ),
-                ),
-              const SizedBox(width: 10),
-            ]),
+              ],
+            ),
           );
         },
       );
 
-  /// FTP button at the right of the drive bar: the server list in this panel.
-  Widget _netButton(ColorScheme cs, String list, IconData icon, String label, bool on) {
-    final fg = on ? cs.onPrimary : cs.onSurface;
-    return Tooltip(
-      message: tr('Conexiunile $label salvate', 'Saved $label connections'),
-      waitDuration: const Duration(milliseconds: 400),
-      child: Material(
-        color: on ? cs.primary : cs.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(3),
-          side: on ? BorderSide.none : BorderSide(color: cs.outlineVariant, width: 0.8),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(3),
-          onTap: () {
-            widget.onActivate();
-            p.go(list);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 5),
-              Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg)),
-            ]),
+  /// Flat button that lights up in light blue when it's the current place.
+  Widget _barButton(DeskColors d, String tip, bool on, VoidCallback onTap, Widget child) => Tooltip(
+        message: tip,
+        waitDuration: const Duration(milliseconds: 400),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Material(
+            color: on ? d.hot : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(2),
+              side: on ? BorderSide(color: d.hotLine, width: 1) : BorderSide.none,
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Center(child: child)),
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _driveButton(ColorScheme cs, Volume v, bool on, bool labels) {
-    final letter = v.path.substring(0, 1).toUpperCase();
-    final fg = on ? cs.onPrimary : cs.onSurface;
+  /// FTP / Cloud: the saved connections in this panel.
+  Widget _netButton(ColorScheme cs, DeskColors d, String list, IconData icon, String label, bool on) => _barButton(
+        d,
+        tr('Conexiunile $label salvate', 'Saved $label connections'),
+        on,
+        () {
+          widget.onActivate();
+          p.go(list);
+        },
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16, color: cs.brightness == Brightness.light ? const Color(0xFF1F6FB5) : const Color(0xFF8CC4F5)),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w600, color: cs.onSurface)),
+        ]),
+      );
+
+  Widget _driveButton(ColorScheme cs, DeskColors d, Volume v, bool on) {
+    final letter = v.path.substring(0, 1);
+    final fg = cs.onSurface;
     final used = v.total > 0 ? 1 - v.free / v.total : 0.0;
     final glyph = v.removable
         ? Icon(Icons.usb_rounded, size: 15, color: fg)
         : v.network
             ? Icon(Icons.lan_outlined, size: 15, color: fg)
-            : CustomPaint(size: const Size(16, 12), painter: _DiskGlyph(fg, on ? cs.onPrimary.withValues(alpha: 0.5) : cs.primary, used));
-    return Padding(
-      padding: const EdgeInsets.only(right: 5),
-      child: Tooltip(
-        message: '${volumes.label(v)}${v.total > 0 ? ' · ${tr('${fmtSize(v.free)} liber din ${fmtSize(v.total)}', '${fmtSize(v.free)} free of ${fmtSize(v.total)}')}' : ''}',
-        waitDuration: const Duration(milliseconds: 400),
-        child: Material(
-          color: on ? cs.primary : cs.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(3),
-            side: on ? BorderSide.none : BorderSide(color: cs.outlineVariant, width: 0.8),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(3),
-            onTap: () {
-              widget.onActivate();
-              final last = p.lastOnDrive['$letter:'];
-              p.go(on ? v.path : (last != null && Directory(last).existsSync() ? last : v.path));
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                glyph,
-                const SizedBox(width: 5),
-                Text(letter, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: fg)),
-                if (labels && v.label.isNotEmpty) ...[
-                  const SizedBox(width: 5),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 90),
-                    child: Text(v.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8))),
-                  ),
-                ],
-              ]),
-            ),
-          ),
-        ),
-      ),
+            : CustomPaint(size: const Size(16, 11), painter: _DiskGlyph(fg, const Color(0xFF3F8FD2), used));
+    return _barButton(
+      d,
+      '${volumes.label(v)}${v.total > 0 ? ' · ${tr('${fmtSize(v.free)} liber din ${fmtSize(v.total)}', '${fmtSize(v.free)} free of ${fmtSize(v.total)}')}' : ''}',
+      on,
+      () {
+        widget.onActivate();
+        final last = p.lastOnDrive['${letter.toUpperCase()}:'];
+        p.go(on ? v.path : (last != null && Directory(last).existsSync() ? last : v.path));
+      },
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        glyph,
+        const SizedBox(width: 5),
+        Text(letter.toLowerCase(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+      ]),
     );
   }
 
@@ -798,8 +808,8 @@ class _PanelViewState extends State<PanelView> {
     return PopupMenuButton<PanelAction>(
       tooltip: tr('Meniu panou', 'Panel menu'),
       padding: color == null ? const EdgeInsets.all(8) : EdgeInsets.zero,
-      iconSize: color == null ? null : 16,
-      icon: Icon(Icons.more_vert_rounded, color: color ?? cs.onSurfaceVariant),
+      iconSize: color == null ? null : 20,
+      icon: Icon(color == null ? Icons.more_vert_rounded : Icons.arrow_drop_down_rounded, color: color ?? cs.onSurfaceVariant),
       onOpened: widget.onActivate,
       onSelected: widget.onAction,
       itemBuilder: (_) => [
@@ -1085,19 +1095,22 @@ class _PanelViewState extends State<PanelView> {
     final (sizeW, dateW) = tableCols(context, _width);
     final extW = extCol(context, _width);
     final s = store.fontScale;
+    final d = _d(cs);
     Widget head(String label, SortBy by, {double? width, TextAlign align = TextAlign.left}) {
       final on = p.sort.by == by;
       final style = TextStyle(
-        fontSize: 11.5,
-        fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-        color: on ? cs.primary : cs.onSurfaceVariant,
-        letterSpacing: 0.2,
+        fontSize: desktop ? 12.4 : 11.5,
+        fontWeight: on && !desktop ? FontWeight.w700 : FontWeight.w600,
+        color: desktop ? cs.onSurface : (on ? cs.primary : cs.onSurfaceVariant),
+        letterSpacing: desktop ? 0 : 0.2,
       );
       final row = Row(
-        mainAxisAlignment: align == TextAlign.right ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: align == TextAlign.right && !desktop ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
+          // The arrow stands before the name, as in TC.
+          if (on && desktop) Icon(p.sort.asc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 13, color: cs.onSurface),
           Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.clip, style: style)),
-          if (on) Icon(p.sort.asc ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded, size: 18, color: cs.primary),
+          if (on && !desktop) Icon(p.sort.asc ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded, size: 18, color: cs.primary),
         ],
       );
       final cell = InkWell(
@@ -1106,11 +1119,16 @@ class _PanelViewState extends State<PanelView> {
           p.setSort(SortOrder(by, on ? !p.sort.asc : (by == SortBy.name || by == SortBy.ext)));
         },
         child: Container(
-          height: desktop ? 22 : 28,
-          alignment: align == TextAlign.right ? Alignment.centerRight : Alignment.centerLeft,
-          padding: desktop && width != null ? const EdgeInsets.only(left: 6) : null,
-          // Column edges like TC's header buttons.
-          decoration: desktop && width != null ? BoxDecoration(border: Border(left: BorderSide(color: cs.outlineVariant, width: 0.8))) : null,
+          height: desktop ? 20 : 28,
+          alignment: align == TextAlign.right && !desktop ? Alignment.centerRight : Alignment.centerLeft,
+          padding: desktop ? const EdgeInsets.only(left: 4) : null,
+          // Column edges like TC's header buttons; the sorted one is blue.
+          decoration: desktop
+              ? BoxDecoration(
+                  color: on ? d.hot : null,
+                  border: width == null ? null : Border(left: BorderSide(color: cs.outlineVariant, width: 0.8)),
+                )
+              : null,
           child: row,
         ),
       );
@@ -1119,10 +1137,10 @@ class _PanelViewState extends State<PanelView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: desktop ? cs.surfaceContainerLow : cs.surfaceContainerLowest,
+        color: cs.surfaceContainerLowest,
         border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: desktop ? 1 : 0.5), width: 0.6)),
       ),
-      padding: EdgeInsets.only(left: 12 + 24 * s * dz + 12, right: 12),
+      padding: desktop ? EdgeInsets.zero : EdgeInsets.only(left: 12 + 24 * s * dz + 12, right: 12),
       child: Row(children: [
         if (extW > 0) ...[
           head(tr('Nume', 'Name'), SortBy.name),
@@ -1130,7 +1148,7 @@ class _PanelViewState extends State<PanelView> {
         ] else
           head(p.sort.by == SortBy.ext ? tr('Nume · ext', 'Name · ext') : tr('Nume', 'Name'), p.sort.by == SortBy.ext ? SortBy.ext : SortBy.name),
         head(tr('Mărime', 'Size'), SortBy.size, width: sizeW, align: TextAlign.right),
-        if (dateW > 0) head(tr('Dată', 'Date'), SortBy.date, width: dateW, align: TextAlign.right),
+        if (dateW > 0) head(tr('Dată', 'Date'), SortBy.date, width: dateW + (desktop ? 6 : 0), align: TextAlign.right),
       ]),
     );
   }
@@ -1144,14 +1162,18 @@ class _PanelViewState extends State<PanelView> {
     final split = extW > 0 && !e.isDir && e.ext.isNotEmpty;
     final selecting = p.hasSelection;
     final dim = cs.onSurfaceVariant;
-    // Desktop, as in TC: selected names turn red, folders stand in [brackets].
-    final mark = desktop ? markedColor(cs) : cs.primary;
-    final num = TextStyle(fontSize: _numSize, color: sel ? mark : (desktop ? cs.onSurface : dim), fontFeatures: const [FontFeature.tabularFigures()]);
+    // Desktop, as in TC: selected names turn red, the cursor is a filled bar.
+    final d = _d(cs);
+    final mark = desktop ? d.marked : cs.primary;
+    final onCursor = e.name == p.cursor && _showCursor;
+    final ink = desktop && e.ext == 'exe' ? d.program : (desktop ? d.text : cs.onSurface);
+    final num = TextStyle(fontSize: _numSize, color: sel ? mark : (desktop ? ink : dim), fontWeight: desktop ? FontWeight.w600 : null, fontFeatures: const [FontFeature.tabularFigures()]);
     final line = BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45), width: 0.5);
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        hoverColor: desktop ? Colors.transparent : null,
         onTap: () => _click(e, selecting),
         // Long press on touch, right click with a mouse.
         onLongPress: () => _press(e, selecting, sel),
@@ -1159,19 +1181,23 @@ class _PanelViewState extends State<PanelView> {
         onSecondaryTap: desktop ? null : () => _press(e, selecting, sel),
         child: AnimatedContainer(
           key: e.name == p.cursor && _showCursor ? _cursorKey : null,
-          duration: Duration(milliseconds: flash ? 120 : 380),
+          duration: desktop ? Duration.zero : Duration(milliseconds: flash ? 120 : 380),
           foregroundDecoration: e.name == p.cursor && _showCursor
-              ? BoxDecoration(border: Border.all(color: cs.primary, width: desktop ? 1 : 1.5))
+              ? BoxDecoration(
+                  border: Border.all(color: desktop ? _d(cs).cursorLine : cs.primary, width: desktop ? 1 : 1.5),
+                  borderRadius: desktop ? BorderRadius.circular(2) : null)
               : null,
           decoration: BoxDecoration(
-            color: sel && !desktop
+            color: desktop && onCursor
+                ? d.cursor
+                : sel && !desktop
                 ? cs.primary.withValues(alpha: 0.14)
                 : flash
                     ? cs.tertiary.withValues(alpha: 0.18)
                     : Colors.transparent,
             border: desktop ? null : Border(bottom: line),
           ),
-          padding: const EdgeInsets.only(right: 12),
+          padding: EdgeInsets.only(right: desktop ? 6 : 12),
           child: Row(children: [
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1183,7 +1209,7 @@ class _PanelViewState extends State<PanelView> {
                       p.toggle(e);
                     },
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                padding: desktop ? const EdgeInsets.fromLTRB(3, 0, 4, 0) : const EdgeInsets.fromLTRB(12, 0, 12, 0),
                 child: SizedBox(
                   height: h,
                   child: Center(
@@ -1197,13 +1223,13 @@ class _PanelViewState extends State<PanelView> {
             ),
             Expanded(
               child: Text(
-                split ? e.name.substring(0, e.name.length - e.ext.length - 1) : (desktop && e.isDir && !isNetList(p.path) ? '[${e.name}]' : e.name),
+                split ? e.name.substring(0, e.name.length - e.ext.length - 1) : e.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14 * s * fz,
-                  fontWeight: e.isDir && !desktop ? FontWeight.w600 : FontWeight.w400,
-                  color: sel ? mark : (e.hidden ? dim : cs.onSurface),
+                  fontWeight: e.isDir || desktop ? FontWeight.w600 : FontWeight.w400,
+                  color: sel ? mark : (e.hidden && !desktop ? dim : ink),
                 ),
               ),
             ),
@@ -1213,12 +1239,12 @@ class _PanelViewState extends State<PanelView> {
                 child: Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: Text(split ? e.name.substring(e.name.length - e.ext.length) : '',
-                      maxLines: 1, overflow: TextOverflow.clip, style: num.copyWith(color: sel ? mark : cs.onSurface.withValues(alpha: desktop ? 1 : 0.8))),
+                      maxLines: 1, overflow: TextOverflow.clip, style: num.copyWith(color: sel ? mark : desktop ? ink : cs.onSurface.withValues(alpha: 0.8))),
                 ),
               ),
             SizedBox(
               width: sizeW,
-              child: Text(_noMeta(e) ? '' : (e.isDir ? (_dirSize(e) ?? (desktop ? '<DIR>' : '')) : fmtSize(e.size)),
+              child: Text(_noMeta(e) ? '' : (e.isDir ? (_dirSize(e) ?? (desktop ? '<DIR>' : '')) : _size(e.size)),
                   textAlign: TextAlign.right, maxLines: 1, style: num),
             ),
             if (dateW > 0)
@@ -1236,7 +1262,9 @@ class _PanelViewState extends State<PanelView> {
     if (!(p.cursorOnParent && _showCursor)) return row;
     return Container(
       key: _cursorKey,
-      foregroundDecoration: BoxDecoration(border: Border.all(color: cs.primary, width: desktop ? 1 : 1.5)),
+      foregroundDecoration: BoxDecoration(
+                  border: Border.all(color: desktop ? _d(cs).cursorLine : cs.primary, width: desktop ? 1 : 1.5),
+                  borderRadius: desktop ? BorderRadius.circular(2) : null),
       child: row,
     );
   }
@@ -1251,12 +1279,17 @@ class _PanelViewState extends State<PanelView> {
         },
         child: Container(
           height: h,
-          decoration: desktop ? null : BoxDecoration(border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45), width: 0.5))),
+          decoration: desktop
+              ? BoxDecoration(color: p.cursorOnParent && _showCursor ? _d(cs).cursor : null)
+              : BoxDecoration(border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.45), width: 0.5))),
           child: Row(children: [
-            SizedBox(width: 12 + 24 * s * dz + 12, child: Icon(Icons.subdirectory_arrow_left_rounded, size: 20 * s * dz, color: cs.onSurfaceVariant)),
-            Text(desktop ? '[..]' : '..',
+            SizedBox(
+                width: desktop ? 7 + 24 * s * dz : 12 + 24 * s * dz + 12,
+                child: Icon(desktop ? Icons.drive_folder_upload_rounded : Icons.subdirectory_arrow_left_rounded,
+                    size: (desktop ? 22 : 20) * s * dz, color: desktop ? _d(cs).text : cs.onSurfaceVariant)),
+            Text('..',
                 style: desktop
-                    ? TextStyle(fontSize: 14 * s * fz, color: cs.onSurface)
+                    ? TextStyle(fontSize: 14 * s * fz, fontWeight: FontWeight.w600, color: _d(cs).text)
                     : TextStyle(fontSize: 15 * s * fz, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant)),
           ]),
         ),
@@ -1318,9 +1351,11 @@ class _PanelViewState extends State<PanelView> {
         onSecondaryTap: desktop ? null : () => _press(e, selecting, sel),
         child: AnimatedContainer(
           key: e.name == p.cursor && _showCursor ? _cursorKey : null,
-          duration: Duration(milliseconds: flash ? 120 : 380),
+          duration: desktop ? Duration.zero : Duration(milliseconds: flash ? 120 : 380),
           foregroundDecoration: e.name == p.cursor && _showCursor
-              ? BoxDecoration(border: Border.all(color: cs.primary, width: desktop ? 1 : 1.5))
+              ? BoxDecoration(
+                  border: Border.all(color: desktop ? _d(cs).cursorLine : cs.primary, width: desktop ? 1 : 1.5),
+                  borderRadius: desktop ? BorderRadius.circular(2) : null)
               : null,
           color: sel
               ? cs.primary.withValues(alpha: 0.13)

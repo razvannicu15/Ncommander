@@ -138,6 +138,33 @@ void serverTests(Conn conn) {
     print('FTP ${conn.host}:${conn.port} hashes=${v.hashes} keepsTime=${v.keepsTime}');
     await ops().run(Job(JobKind.delete, [dir.path], items: [dir]));
   }, skip: skip);
+
+  test('folder sync to the server copies only what changed', () async {
+    final src = Directory('${tmp.path}/site')..createSync();
+    Directory('${src.path}/css').createSync();
+    File('${src.path}/index.php').writeAsStringSync('<?php echo 1;');
+    File('${src.path}/css/a.css').writeAsStringSync('a{}');
+    final to = await v.mkdir(conn.root, 'site_sync');
+    Future<Job> sync() async {
+      final rows = await compareFolders(src.path, to);
+      for (final r in rows) {
+        r.act = syncDefault(r.state, SyncMode.toRight);
+      }
+      final j = Job(JobKind.sync, const [])..steps = [for (final r in rows) if (r.step != null) r.step!];
+      if (j.steps.isNotEmpty) await FileOps((_) async => fail('should not ask')).run(j);
+      expect(j.errors, isEmpty);
+      return j;
+    }
+
+    expect((await sync()).steps.length, 2);
+    expect((await sync()).steps, isEmpty, reason: 'nothing changed');
+    File('${src.path}/css/a.css').writeAsStringSync('a{color:red}');
+    final j = await sync();
+    expect(j.steps.single.src.name, 'a.css');
+    expect((await v.find(join(to, 'css'), 'a.css'))?.size, 12);
+    final dir = (await v.list(conn.root)).firstWhere((e) => e.name == 'site_sync');
+    await ops().run(Job(JobKind.delete, [dir.path], items: [dir]));
+  }, skip: skip);
 }
 
 void parserTests() {
@@ -168,31 +195,4 @@ void parserTests() {
     final e = Entry(path: 'ftp://i/x', name: 'x', isDir: false, size: 1, modified: DateTime(2026));
     expect(e.kind.name, 'other');
   });
-
-  test('folder sync to the server copies only what changed', () async {
-    final src = Directory('${tmp.path}/site')..createSync();
-    Directory('${src.path}/css').createSync();
-    File('${src.path}/index.php').writeAsStringSync('<?php echo 1;');
-    File('${src.path}/css/a.css').writeAsStringSync('a{}');
-    final to = await v.mkdir(conn.root, 'site_sync');
-    Future<Job> sync() async {
-      final rows = await compareFolders(src.path, to);
-      for (final r in rows) {
-        r.act = syncDefault(r.state, SyncMode.toRight);
-      }
-      final j = Job(JobKind.sync, const [])..steps = [for (final r in rows) if (r.step != null) r.step!];
-      if (j.steps.isNotEmpty) await FileOps((_) async => fail('should not ask')).run(j);
-      expect(j.errors, isEmpty);
-      return j;
-    }
-
-    expect((await sync()).steps.length, 2);
-    expect((await sync()).steps, isEmpty, reason: 'nothing changed');
-    File('${src.path}/css/a.css').writeAsStringSync('a{color:red}');
-    final j = await sync();
-    expect(j.steps.single.src.name, 'a.css');
-    expect((await v.find(join(to, 'css'), 'a.css'))?.size, 12);
-    final dir = (await v.list(conn.root)).firstWhere((e) => e.name == 'site_sync');
-    await ops().run(Job(JobKind.delete, [dir.path], items: [dir]));
-  }, skip: skip);
 }

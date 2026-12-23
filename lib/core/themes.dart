@@ -73,8 +73,84 @@ BaseTheme baseById(String id) => baseThemes.firstWhere((t) => t.id == id, orElse
 Color accentColor(String id) =>
     id == 'system' ? (systemAccent ?? accents.first.color) : accents.firstWhere((a) => a.id == id, orElse: () => accents.first).color;
 
-/// Selected files in the desktop lists: red text, as in Total Commander.
-Color markedColor(ColorScheme cs) => cs.brightness == Brightness.light ? const Color(0xFFD40000) : const Color(0xFFFF7A70);
+/// Colours of the desktop panels. With the "Classic" background they are
+/// Total Commander's own (grey lists, blue-grey path line); the other
+/// backgrounds keep the same layout in their colours.
+class DeskColors {
+  const DeskColors({
+    required this.list,
+    required this.text,
+    required this.bar,
+    required this.pathOn,
+    required this.pathOff,
+    required this.onPath,
+    required this.hot,
+    required this.hotLine,
+    required this.cursor,
+    required this.cursorLine,
+    required this.marked,
+    required this.program,
+  });
+
+  final Color list, text, bar, pathOn, pathOff, onPath;
+
+  /// Current drive, sorted column.
+  final Color hot, hotLine;
+  final Color cursor, cursorLine;
+
+  /// Selected files; .exe files.
+  final Color marked, program;
+
+  static DeskColors of(ColorScheme cs, String base) {
+    final light = cs.brightness == Brightness.light;
+    if (base == 'classic') {
+      return light
+          ? const DeskColors(
+              list: Color(0xFFC0C0C0),
+              text: Color(0xFF000000),
+              bar: Color(0xFFF7F7F7),
+              pathOn: Color(0xFF99B4D1),
+              pathOff: Color(0xFFBFCDDB),
+              onPath: Color(0xFF000000),
+              hot: Color(0xFFD5E9FA),
+              hotLine: Color(0xFF9CC9EC),
+              cursor: Color(0xFF99B4D1),
+              cursorLine: Color(0xFF000000),
+              marked: Color(0xFFC40000),
+              program: Color(0xFF14339B),
+            )
+          : const DeskColors(
+              list: Color(0xFF1E1E1E),
+              text: Color(0xFFECECEC),
+              bar: Color(0xFF2B2B2B),
+              pathOn: Color(0xFF3F6188),
+              pathOff: Color(0xFF39424C),
+              onPath: Color(0xFFFFFFFF),
+              hot: Color(0xFF30465C),
+              hotLine: Color(0xFF5784AE),
+              cursor: Color(0xFF3F6188),
+              cursorLine: Color(0xFFB5CCE4),
+              marked: Color(0xFFFF7A70),
+              program: Color(0xFF9DBDFF),
+            );
+    }
+    Color mix(double a, Color on) => Color.alphaBlend(cs.primary.withValues(alpha: a), on);
+    return DeskColors(
+      list: cs.surface,
+      text: cs.onSurface,
+      bar: cs.surfaceContainerLow,
+      pathOn: mix(light ? 0.4 : 0.5, cs.surfaceContainer),
+      pathOff: cs.surfaceContainerHighest,
+      onPath: cs.onSurface,
+      hot: mix(0.16, cs.surfaceContainerLow),
+      hotLine: cs.primary.withValues(alpha: 0.5),
+      cursor: mix(light ? 0.24 : 0.34, cs.surface),
+      cursorLine: cs.primary,
+      marked: light ? const Color(0xFFC40000) : const Color(0xFFFF7A70),
+      program: light ? const Color(0xFF14339B) : const Color(0xFF9DBDFF),
+    );
+  }
+}
 
 /// Accent drives every coloured role; the background supplies surfaces and text.
 ColorScheme buildScheme(BaseTheme base, Color accent, Brightness b) {

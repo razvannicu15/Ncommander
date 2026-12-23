@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../core/format.dart';
 import '../core/i18n.dart';
-import '../services/fs.dart';
 import '../services/store.dart';
 import '../services/sync.dart';
 import '../services/vfs.dart';

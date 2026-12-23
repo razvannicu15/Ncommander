@@ -14,6 +14,20 @@ String fmtSize(int bytes) {
   return '${isEn ? s : s.replaceAll('.', ',')} ${units[i]}';
 }
 
+/// Total Commander's sizes in the desktop lists: "262 b", "935,88 k", "1,18 M".
+String fmtSizeTc(int bytes) {
+  if (bytes < 1024) return '$bytes b';
+  const units = ['k', 'M', 'G', 'T'];
+  double v = bytes / 1024;
+  var i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  final s = v.toStringAsFixed(2);
+  return '${isEn ? s : s.replaceAll('.', ',')} ${units[i]}';
+}
+
 /// "45 s", "3 min 20 s", "1 h 5 min".
 String fmtDuration(Duration d) {
   final s = d.inSeconds;
