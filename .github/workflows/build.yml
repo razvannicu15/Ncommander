@@ -187,7 +187,7 @@ jobs:
             curl -s -m 30 "https://login.microsoftonline.com/$who/oauth2/v2.0/devicecode" -d "client_id=$MS" --data-urlencode "scope=Files.ReadWrite offline_access" \
               | grep -oE '"error":"[^"]*"|AADSTS[0-9]+|"verification_uri":"[^"]*"' || true
           done
-          for red in "http://localhost:53124/" "ncommander://auth"; do
+          for red in "ncommander://auth"; do
             for who in common consumers; do
               echo "== Microsoft redirect $red ($who):"
               curl -sL --max-redirs 6 -m 40 -A Mozilla/5.0 -o /tmp/ms.html -D /tmp/ms.txt -G "https://login.microsoftonline.com/$who/oauth2/v2.0/authorize" \

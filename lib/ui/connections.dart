@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/i18n.dart';
 import '../services/store.dart';
@@ -84,11 +85,34 @@ Future<Conn?> _signIn(BuildContext context, Future<Conn> Function() run) async {
     builder: (_) => PopScope(
       canPop: false,
       child: AlertDialog(
-        content: Row(children: [
-          const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
-          const SizedBox(width: 18),
-          Expanded(child: Text(tr('Autentificare…', 'Signing in…'))),
-        ]),
+        content: ValueListenableBuilder(
+          valueListenable: deviceCode,
+          builder: (ctx, code, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
+              const SizedBox(width: 18),
+              Expanded(child: Text(code == null ? tr('Autentificare…', 'Signing in…') : tr('Scrie codul în pagina Microsoft deschisă în browser:', 'Type this code on the Microsoft page open in the browser:'))),
+            ]),
+            if (code != null) ...[
+              const SizedBox(height: 18),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                SelectableText(code.$1, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: 3)),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: tr('Copiază codul', 'Copy the code'),
+                  icon: const Icon(Icons.copy_rounded),
+                  onPressed: () => Clipboard.setData(ClipboardData(text: code.$1)),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Text(code.$2, style: TextStyle(fontSize: 12.5, color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: () => deviceCode.value = null, child: Text(tr('Renunță', 'Cancel'))),
+              ),
+            ],
+          ]),
+        ),
       ),
     ),
   );

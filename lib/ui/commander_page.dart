@@ -1031,6 +1031,16 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       color: bar,
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: MenuBar(
+              style: const MenuStyle(
+                backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                elevation: WidgetStatePropertyAll(0),
+                padding: WidgetStatePropertyAll(EdgeInsets.zero),
+              ),
+              children: [
         menu(tr('Fișiere', 'Files'), [
           item(tr('Vizualizare', 'View'), 'F3', _view),
           item(tr('Editare', 'Edit'), 'F4', _edit),
@@ -1091,7 +1101,10 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         menu(tr('Setări', 'Configuration'), [
           item(tr('Setări…', 'Settings…'), '', openSettings),
         ]),
-        const Spacer(),
+              ],
+            ),
+          ),
+        ),
         Tooltip(
           message: tr('Setări', 'Settings'),
           child: InkWell(onTap: openSettings, child: SizedBox(width: 30, height: 25, child: Icon(Icons.settings_outlined, size: 17, color: cs.onSurfaceVariant))),

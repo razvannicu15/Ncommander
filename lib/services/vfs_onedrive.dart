@@ -4,13 +4,13 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../core/i18n.dart';
 import '../models/entry.dart';
 import 'fs.dart';
 import 'http.dart';
 import 'native.dart';
-import 'oauth_desktop.dart';
 import 'store.dart';
 import 'vfs.dart';
 
@@ -250,13 +250,14 @@ String _signInError(String e) {
 
 /// Sign-in in the browser (OAuth code + PKCE); returns (account name, refresh token).
 Future<(String, String)> connectOneDrive(String clientId) async {
+  if (Platform.isWindows) return _connectWithCode(clientId);
   final verifier = _rand(64);
   final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
   final state = _rand(24);
-  Uri url(String redirect) => Uri.parse('$_login/authorize').replace(queryParameters: {
+  final url = Uri.parse('$_login/authorize').replace(queryParameters: {
     'client_id': clientId,
     'response_type': 'code',
-    'redirect_uri': redirect,
+    'redirect_uri': redirectUri,
     'response_mode': 'query',
     'scope': _scope,
     'code_challenge': challenge,
@@ -264,33 +265,74 @@ Future<(String, String)> connectOneDrive(String clientId) async {
     'state': state,
     'prompt': 'select_account',
   });
-  // Android: the app's own scheme; Windows: a loopback page on this PC
-  // (Azure app needs "Mobile and desktop" with redirect http://localhost).
-  final Map<String, String> q;
-  final String redirect;
-  if (Platform.isWindows) {
-    final r = await loopbackSignIn(url, host: 'localhost');
-    redirect = r['redirect']!;
-    q = r;
-  } else {
-    final back = Native.redirects.first.timeout(const Duration(minutes: 5));
-    await Native.openUrl(url(redirectUri).toString());
-    q = Uri.parse(await back).queryParameters;
-    redirect = redirectUri;
-  }
+  // The browser comes back through the app's own scheme.
+  final back = Native.redirects.first.timeout(const Duration(minutes: 5));
+  await Native.openUrl(url.toString());
+  final q = Uri.parse(await back).queryParameters;
   if (q['error'] != null) throw RemoteException(_signInError(q['error_description'] ?? q['error']!));
   if (q['state'] != state || q['code'] == null) throw RemoteException(tr('Autentificare anulată', 'Sign-in cancelled'));
   final r = await Http.send('POST', Uri.parse('$_login/token'), form: {
     'client_id': clientId,
     'grant_type': 'authorization_code',
     'code': q['code']!,
-    'redirect_uri': redirect,
+    'redirect_uri': redirectUri,
     'code_verifier': verifier,
     'scope': _scope,
   });
   if (!r.ok) throw RemoteException(_signInError(r.error));
-  final access = r.json['access_token'] as String;
-  final refresh = r.json['refresh_token'] as String? ?? '';
+  return _signedIn(r.json);
+}
+
+/// The code to type on Microsoft's page while a Windows sign-in runs.
+final deviceCode = ValueNotifier<(String code, String url)?>(null);
+
+/// Windows: Microsoft's sign-in with a short code. Needs no redirect address
+/// in the Azure registration, only "Allow public client flows".
+Future<(String, String)> _connectWithCode(String clientId) async {
+  final d = await Http.send('POST', Uri.parse('$_login/devicecode'), form: {'client_id': clientId, 'scope': _scope});
+  if (!d.ok) throw RemoteException(_signInError(d.error));
+  final url = d.json['verification_uri'] as String;
+  var wait = (d.json['interval'] as num?)?.toInt() ?? 5;
+  final end = DateTime.now().add(Duration(seconds: (d.json['expires_in'] as num?)?.toInt() ?? 900));
+  final mine = deviceCode.value = (d.json['user_code'] as String, url);
+  try {
+    await Native.openUrl(url);
+    while (DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(Duration(seconds: wait));
+      if (deviceCode.value != mine) throw RemoteException(tr('Autentificare anulată', 'Sign-in cancelled'));
+      final HttpResult r;
+      try {
+        r = await Http.send('POST', Uri.parse('$_login/token'), form: {
+        'client_id': clientId,
+        'grant_type': 'urn:ietf:params:oauth:grant-type:device_code',
+        'device_code': d.json['device_code'] as String,
+        });
+      } on IOException {
+        continue; // the network blinked: ask again
+      } on TimeoutException {
+        continue;
+      }
+      if (r.ok) return await _signedIn(r.json);
+      switch (r.json['error']) {
+        case 'authorization_pending':
+          break;
+        case 'slow_down':
+          wait += 5;
+        case 'authorization_declined':
+          throw RemoteException(tr('Accesul nu a fost acordat.', 'Access wasn\'t granted.'));
+        default:
+          throw RemoteException(_signInError(r.error));
+      }
+    }
+    throw RemoteException(tr('Codul a expirat; încearcă din nou', 'The code expired; try again'));
+  } finally {
+    if (deviceCode.value == mine) deviceCode.value = null;
+  }
+}
+
+Future<(String, String)> _signedIn(Map<String, dynamic> j) async {
+  final access = j['access_token'] as String;
+  final refresh = j['refresh_token'] as String? ?? '';
   final me = await Http.send('GET', Uri.parse('$_graph/me/drive?\$select=owner,driveType'), headers: {'Authorization': 'Bearer $access'});
   if (!me.ok) throw RemoteException(_signInError(me.error));
   final owner = ((me.json['owner'] as Map?)?['user'] as Map?)?['displayName'] as String?;
