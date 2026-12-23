@@ -358,6 +358,11 @@ void main() {
       s.panels[0].setCursor('DCIM');
       await t.pump(const Duration(milliseconds: 400));
       await shot(t, '30_desktop_${b.name}');
+      await t.tap(find.text('Comenzi'));
+      await t.pumpAndSettle();
+      expect(find.text('Sincronizare foldere…'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
     }
 
     // Folder sync, wide and on the phone.

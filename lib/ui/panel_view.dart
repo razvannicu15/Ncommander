@@ -464,11 +464,11 @@ class _PanelViewState extends State<PanelView> {
           }),
           Expanded(
             // The end of a long path stays in view.
-            child: SingleChildScrollView(
+            child: LayoutBuilder(builder: (_, box) => SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               reverse: true,
               child: Container(
-                constraints: BoxConstraints(minWidth: math.max(0, _width - 110)),
+                constraints: BoxConstraints(minWidth: box.maxWidth),
                 alignment: Alignment.centerLeft,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   for (var i = 0; i < crumbs.length; i++)
@@ -484,7 +484,7 @@ class _PanelViewState extends State<PanelView> {
                   Text('*.*', style: style),
                 ]),
               ),
-            ),
+            )),
           ),
           if (!p.table)
             btn(_sortIcon(), tr('Sortare', 'Sort'), () {
@@ -513,7 +513,7 @@ class _PanelViewState extends State<PanelView> {
     final e = widget.active && !some ? p.cursorEntry : null;
     final d = _d(cs);
     final style = TextStyle(
-        fontSize: 12.2, fontWeight: FontWeight.w500, color: some ? d.marked : cs.onSurface, fontFeatures: const [FontFeature.tabularFigures()]);
+        fontSize: 12.2, fontWeight: FontWeight.w500, color: cs.onSurface, fontFeatures: const [FontFeature.tabularFigures()]);
     final (sizeW, dateW) = tableCols(context, _width);
     return Container(
       height: 21,

@@ -209,7 +209,7 @@ class _SyncPageState extends State<SyncPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               name,
               const SizedBox(height: 2),
-              Text(r.isDir ? _why(r) : '${_why(r)} · ${size(r.left != null)}', style: num),
+              Text(r.isDir ? _why(r) : '${_why(r)} · ${size(r.left != null && r.state != SyncState.newerRight)}', style: num),
             ]),
           ),
           SizedBox(width: 48, height: 36, child: Center(child: arrow)),
