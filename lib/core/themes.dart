@@ -30,6 +30,10 @@ const baseThemes = <BaseTheme>[
   BaseTheme('classic', 'Clasic', 'Classic',
       light: Surf([0xFFFCFDFE, 0xFFFFFFFF, 0xFFF6F8FB, 0xFFEBEFF5, 0xFFE3E8F0, 0xFFD9E0EA], on: 0xFF17202C, onVariant: 0xFF566273, line: 0xFFD3DAE4),
       dark: Surf([0xFF14171C, 0xFF101317, 0xFF1C2026, 0xFF23282F, 0xFF2B3139, 0xFF353C46], on: 0xFFE7EBF0, onVariant: 0xFFA3AEBC, line: 0xFF343B45)),
+  // Desktop only: the grey lists of Total Commander, in this app's shapes.
+  BaseTheme('silver', 'Argintiu', 'Silver',
+      light: Surf([0xFFF7F7F7, 0xFFFFFFFF, 0xFFF4F4F4, 0xFFEAEAEB, 0xFFE0E0E1, 0xFFD5D5D7], on: 0xFF101214, onVariant: 0xFF3F444B, line: 0xFFC4C6C9),
+      dark: Surf([0xFF1D1D1E, 0xFF171718, 0xFF2C2C2D, 0xFF343435, 0xFF3E3E3F, 0xFF494A4B], on: 0xFFEDEDED, onVariant: 0xFFB9BBBE, line: 0xFF48494B)),
   BaseTheme('paper', 'Hârtie', 'Paper',
       light: Surf([0xFFFFFBF7, 0xFFFFFFFF, 0xFFFBF4EC, 0xFFF5ECE2, 0xFFEFE5DA, 0xFFE8DDD1], on: 0xFF221A12, onVariant: 0xFF5A4E42, line: 0xFFD9CCBE),
       dark: Surf([0xFF17130F, 0xFF120F0C, 0xFF1E1915, 0xFF241E19, 0xFF2C251F, 0xFF352D26], on: 0xFFEDE2D8, onVariant: 0xFFC9BCAF, line: 0xFF4A4038)),
@@ -90,6 +94,8 @@ class DeskColors {
     required this.cursorLine,
     required this.marked,
     required this.program,
+    required this.head,
+    required this.raised,
   });
 
   /// Panel card, its text, and the window behind the cards.
@@ -103,6 +109,9 @@ class DeskColors {
   /// Selected files; .exe files.
   final Color marked, program;
 
+  /// Column header; cards and buttons that aren't lists.
+  final Color head, raised;
+
   static DeskColors of(ColorScheme cs, String base) {
     final light = cs.brightness == Brightness.light;
     // On dark, primary is a pastel: the container role keeps the accent's own hue.
@@ -110,7 +119,27 @@ class DeskColors {
     Color mix(double a, Color on) => Color.alphaBlend(tint.withValues(alpha: a), on);
     final list = light ? cs.surfaceContainerLowest : cs.surfaceContainerLow;
     final bar = light ? cs.surfaceContainer : cs.surface;
+    if (base == 'silver' && light) {
+      return DeskColors(
+        list: const Color(0xFFC3C3C3),
+        text: const Color(0xFF000000),
+        bar: bar,
+        pathOn: const Color(0xFF9DB8D6),
+        pathOff: const Color(0xFFD3DAE2),
+        onPath: const Color(0xFF000000),
+        hot: const Color(0xFFCADCF0),
+        hover: cs.onSurface.withValues(alpha: 0.06),
+        cursor: const Color(0xFF9DB8D6),
+        cursorLine: const Color(0xFF5F86B3),
+        marked: const Color(0xFFB00010),
+        program: const Color(0xFF14339B),
+        head: const Color(0xFFF1F1F1),
+        raised: const Color(0xFFFFFFFF),
+      );
+    }
     return DeskColors(
+      head: list,
+      raised: list,
       list: list,
       text: cs.onSurface,
       bar: bar,

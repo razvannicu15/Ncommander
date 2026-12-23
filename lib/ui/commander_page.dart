@@ -1188,7 +1188,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: Material(
-              color: d.list,
+              color: d.raised,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.7))),
               clipBehavior: Clip.antiAlias,
               child: InkWell(

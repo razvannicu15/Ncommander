@@ -779,7 +779,7 @@ class _PreviewPaneState extends State<PreviewPane> {
       margin: EdgeInsets.only(top: store.driveBar ? 38 : 2),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: d.list, borderRadius: BorderRadius.circular(12)),
-      foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: cs.outlineVariant)),
+      foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5))),
       child: Column(children: [
         Container(
           height: 34,

@@ -331,7 +331,8 @@ class _PanelViewState extends State<PanelView> {
                 decoration: BoxDecoration(color: _d(cs).list, borderRadius: BorderRadius.circular(12)),
                 foregroundDecoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: widget.active ? _d(cs).cursorLine : cs.outlineVariant),
+                  // Barely there: the coloured path line already tells which one is active.
+                  border: Border.all(color: widget.active ? cs.primary.withValues(alpha: 0.2) : cs.outlineVariant.withValues(alpha: 0.5)),
                 ),
                 child: child,
               ),
@@ -1171,7 +1172,7 @@ class _PanelViewState extends State<PanelView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: desktop ? d.list : cs.surfaceContainerLowest,
+        color: desktop ? d.head : cs.surfaceContainerLowest,
         border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5), width: 0.6)),
       ),
       padding: desktop ? EdgeInsets.only(left: 19 + 24 * s * dz, right: 12) : EdgeInsets.only(left: 12 + 24 * s * dz + 12, right: 12),

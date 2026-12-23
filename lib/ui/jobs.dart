@@ -121,7 +121,7 @@ class JobBar extends StatelessWidget {
               margin: desktop ? const EdgeInsets.fromLTRB(8, 8, 8, 0) : const EdgeInsets.fromLTRB(8, 6, 8, 2),
               padding: desktop ? const EdgeInsets.fromLTRB(14, 9, 8, 10) : const EdgeInsets.fromLTRB(14, 10, 6, 10),
               decoration: BoxDecoration(
-                color: desktop ? DeskColors.of(cs, store.base).list : cs.secondaryContainer,
+                color: desktop ? DeskColors.of(cs, store.base).raised : cs.secondaryContainer,
                 borderRadius: BorderRadius.circular(desktop ? 12 : 16),
                 border: desktop ? Border.all(color: cs.outlineVariant) : null,
               ),

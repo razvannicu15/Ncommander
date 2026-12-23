@@ -28,6 +28,8 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver {
   bool? _access;
   int _section = 0;
+  static final _themes = [for (final t in baseThemes) if (desktop || t.id != 'silver') t];
+
   @override
   void initState() {
     super.initState();
@@ -159,10 +161,10 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: baseThemes.length,
+              itemCount: _themes.length,
               separatorBuilder: (_, __) => const SizedBox(width: 10),
               itemBuilder: (_, i) {
-                final t = baseThemes[i];
+                final t = _themes[i];
                 return ThemePreview(
                   scheme: buildScheme(t, accentColor(store.accent), Theme.of(context).brightness),
                   name: t.name,

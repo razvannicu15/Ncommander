@@ -369,6 +369,25 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    store.base = 'silver';
+    for (final b in Brightness.values) {
+      final g = await commander(t, b, left: '', right: 'Download', select: ['Documents', 'Music']);
+      for (final p in g.panels) {
+        p.setView(table: true);
+      }
+      g.panels[0].setCursor('DCIM');
+      await t.pumpAndSettle();
+      await shot(t, '44_silver_${b.name}');
+      if (b == Brightness.light) {
+        g.openSettings();
+        await t.pumpAndSettle();
+        await shot(t, '45_silver_settings');
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+      }
+    }
+    store.base = 'classic';
+
     // Windows over the panels: settings, search, copy, delete, rename, FTP.
     final s = await commander(t, Brightness.light, left: '', right: 'Download', select: ['Documents', 'Music']);
     Future<void> window(String name, Future<void> Function() open) async {
