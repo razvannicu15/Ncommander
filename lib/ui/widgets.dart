@@ -12,6 +12,8 @@ import '../services/fs.dart';
 import '../services/native.dart';
 import '../services/store.dart';
 import 'desk.dart';
+import '../services/picture.dart';
+import 'viewer.dart';
 
 class MaxWidth extends StatelessWidget {
   const MaxWidth({super.key, required this.child, this.width = 720});
@@ -287,7 +289,9 @@ class EntryIcon extends StatelessWidget {
             child: Icon(k.icon, size: size * 0.58, color: c),
           );
 
-    if (store.thumbnails && !e.isDir && !isRemote(e.path) && e.size > 0 && _thumbKinds.contains(k) && e.ext != 'svg') {
+    if (desktop) {
+      if (store.thumbnails && plain == false && !solid && canThumb(e)) base = DeskThumb(e, px: 96, fallback: base);
+    } else if (store.thumbnails && !e.isDir && !isRemote(e.path) && e.size > 0 && _thumbKinds.contains(k) && e.ext != 'svg') {
       base = _Thumb(e, size, base);
     }
 

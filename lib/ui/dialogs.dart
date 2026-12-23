@@ -20,7 +20,7 @@ Future<(String, bool)?> askTarget(BuildContext context, {required bool move, req
   // Desktop: the path is there to edit at once, as in TC's F5 (with \\).
   final shown = Platform.isWindows && !isRemote(target) ? target.replaceAll('/', r'\') : target;
   final ctl = TextEditingController(text: shown);
-  var editing = desktop;
+  var editing = desktop && !isRemote(target);
   var same = skipIdentical;
   return showDialog<(String, bool)>(
     context: context,
@@ -84,6 +84,43 @@ Future<(String, bool)?> askTarget(BuildContext context, {required bool move, req
             },
             child: Text(move ? tr('Mută', 'Move') : tr('Copiază', 'Copy')),
           ),
+        ],
+      );
+    }),
+  );
+}
+
+/// Alt+F9: the folder to unpack into, and whether each archive gets its own.
+Future<(String, bool)?> askUnpack(BuildContext context, List<Entry> zips, String target, bool own) {
+  final ctl = TextEditingController(text: Platform.isWindows ? target.replaceAll('/', r'\') : target);
+  return showDialog<(String, bool)>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      void ok() {
+        final t = ctl.text.trim();
+        if (t.isNotEmpty) Navigator.pop(ctx, (Platform.isWindows ? np(t) : t, own));
+      }
+
+      return AppDialog(
+        icon: const Icon(Icons.unarchive_outlined),
+        title: Text(tr('Dezarhivează', 'Unpack')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('${_what(zips)} în:', '${_what(zips)} to:'), maxLines: 2, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 10),
+          TextField(controller: ctl, autofocus: true, onSubmitted: (_) => ok(), style: const TextStyle(fontSize: 14)),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            value: own,
+            onChanged: (v) => set(() => own = v ?? false),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(zips.length == 1 ? tr('În folderul „${stemOf(zips.first.name)}”', 'In the folder "${stemOf(zips.first.name)}"') : tr('Fiecare arhivă în folderul ei', 'Each archive in its own folder')),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Anulează', 'Cancel'))),
+          FilledButton(onPressed: ok, child: Text(tr('Dezarhivează', 'Unpack'))),
         ],
       );
     }),

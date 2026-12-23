@@ -21,6 +21,7 @@ import 'package:ncommander/ui/editor_page.dart';
 import 'package:ncommander/ui/lister_page.dart';
 import 'package:ncommander/ui/search_page.dart';
 import 'package:ncommander/ui/settings_page.dart';
+import 'package:ncommander/ui/viewer.dart';
 import 'package:ncommander/ui/zip_page.dart';
 
 final fontsDir = Platform.environment['SCREEN_FONTS'];
@@ -384,6 +385,54 @@ void main() {
     await window('36_win_rename', s.multiRename);
     await window('37_win_search', () => s.panelAction(s.panels[0], PanelAction.search));
     await window('38_win_ftp', () => editFtp(s.context));
+    // The viewer on a photo, and the preview in the other panel.
+    final pics = await commander(t, Brightness.light, left: 'DCIM/Camera', right: 'Download');
+    pics.panels[0].setCursor(pics.panels[0].entries.firstWhere((e) => !e.isDir).name);
+    await t.runAsync(() async {
+      pics.quickView(pics.panels[0].cursorEntry!);
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 60));
+        await Future<void>.delayed(const Duration(milliseconds: 90));
+      }
+    });
+    await shot(t, '40_viewer');
+    final first = pics.panels[0].cursor;
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(pics.panels[0].cursor, isNot(first), reason: 'the arrow goes to the next file');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(ViewerPage), findsNothing);
+    await t.runAsync(() async {
+      pics.togglePreview();
+      pics.panels[1].setView(grid: true);
+      for (var i = 0; i < 14; i++) {
+        await t.pump(const Duration(milliseconds: 60));
+        await Future<void>.delayed(const Duration(milliseconds: 90));
+      }
+    });
+    await shot(t, '41_preview');
+    pics.togglePreview();
+    await t.runAsync(() async {
+      for (var i = 0; i < 25; i++) {
+        await t.pump(const Duration(milliseconds: 60));
+        await Future<void>.delayed(const Duration(milliseconds: 90));
+      }
+    });
+    await shot(t, '42_grid');
+    final zipped = await commander(t, Brightness.light, left: 'Download', right: 'Documents');
+    zipped.panels[0].setCursor('proiect.zip');
+    zipped.panels[0].setView(table: true);
+    await t.pump();
+    await t.runAsync(() async {
+      zipped.unpack();
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    });
+    await t.pumpAndSettle();
+    await shot(t, '43_unpack');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+
 
     final dark = await commander(t, Brightness.dark, left: '', right: 'Download', select: ['Documents', 'Music']);
     dark.openSettings();

@@ -27,7 +27,7 @@ PreferredSizeWidget _bar(BuildContext context, String path, {List<Widget> extra 
     title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
     actions: [
       ...extra,
-      Padding(
+      if (ViewerHost.maybeOf(context) == null) Padding(
         padding: const EdgeInsets.only(right: 10),
         child: TextButton.icon(
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -168,7 +168,7 @@ class _CodeViewPageState extends State<CodeViewPage> {
         IconButton(
           tooltip: tr('Editează (F4)', 'Edit (F4)'),
           icon: const Icon(Icons.edit_outlined),
-          onPressed: () => Navigator.of(context).pushReplacement(pageRoute(builder: (_) => EditorPage(path: widget.path, edit: true))),
+          onPressed: ViewerHost.maybeOf(context)?.onEdit ?? () => Navigator.of(context).pushReplacement(pageRoute(builder: (_) => EditorPage(path: widget.path, edit: true))),
         ),
       ]),
       body: body,
@@ -275,7 +275,14 @@ class _MediaViewPageState extends State<MediaViewPage> {
     _c.initialize().then((_) {
       if (mounted) {
         setState(() {});
-        _c.play();
+        final host = ViewerHost.maybeOf(context);
+        final v = _c.value;
+        host?.addFacts({
+          tr('Durată', 'Duration'): _fmt(v.duration),
+          if (v.size.width > 0) tr('Dimensiuni', 'Dimensions'): '${v.size.width.round()} × ${v.size.height.round()}',
+        });
+        // The preview beside the files stays silent until you press play.
+        if (host == null || !host.quiet) _c.play();
       }
     }, onError: (e) {
       if (mounted) setState(() => _err = '$e');

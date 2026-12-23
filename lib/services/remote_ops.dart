@@ -34,14 +34,36 @@ class RemoteOps {
 
   Future<void> run() async {
     final items = job.items.isNotEmpty ? job.items : job.sources.map(_localEntry).whereType<Entry>().toList();
-    switch (job.kind) {
-      case JobKind.delete:
-        await _delete(items);
-      case JobKind.copy:
-      case JobKind.move:
-        await _transfer(items, move: job.kind == JobKind.move);
-      default:
-        break;
+    await _batch([job.target, for (final e in items) e.path], () async {
+      switch (job.kind) {
+        case JobKind.delete:
+          await _delete(items);
+        case JobKind.copy:
+        case JobKind.move:
+          await _transfer(items, move: job.kind == JobKind.move);
+        default:
+          break;
+      }
+    });
+  }
+
+  /// Archives touched by the job save their changes once, at the end
+  /// (also when it is stopped halfway: what was done stays).
+  Future<void> _batch(Iterable<String> paths, Future<void> Function() work) async {
+    final zips = paths.map(vfsFor).whereType<ZipVfs>().toSet();
+    for (final z in zips) {
+      z.begin();
+    }
+    try {
+      await work();
+    } finally {
+      for (final z in zips) {
+        try {
+          await z.end();
+        } catch (e) {
+          job.errors.add(remoteError(e));
+        }
+      }
     }
   }
 

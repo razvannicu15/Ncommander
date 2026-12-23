@@ -156,6 +156,10 @@ class Store extends ChangeNotifier {
   bool showFreeSpace = true;
   bool driveBar = true;
 
+  /// Desktop: details panel in the viewer; preview in the other panel.
+  bool viewerInfo = true;
+  bool preview = false;
+
   /// Thumbnail grid (TC Ctrl+Shift+F1); wins over [table].
   bool grid = false;
   double fontScale = 1.0;
@@ -237,6 +241,8 @@ class Store extends ChangeNotifier {
     confirmDelete = s['confirmDel'] ?? true;
     showFreeSpace = s['free'] ?? true;
     driveBar = s['drives'] ?? true;
+    viewerInfo = s['vinfo'] ?? true;
+    preview = s['preview'] ?? false;
     grid = s['grid'] ?? false;
     fontScale = ((s['font'] as num?)?.toDouble() ?? 1.0).clamp(0.85, 1.25);
     bookmarks
@@ -276,6 +282,8 @@ class Store extends ChangeNotifier {
           'confirmDel': confirmDelete,
           'free': showFreeSpace,
           'drives': driveBar,
+          'vinfo': viewerInfo,
+          'preview': preview,
           'tcLook': true,
           'syncSkip': syncSkip,
           'grid': grid,

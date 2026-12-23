@@ -61,7 +61,7 @@ class QuickViewPage extends StatelessWidget {
             titleSpacing: 0,
             title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleText),
             actions: [
-              Padding(
+              if (ViewerHost.maybeOf(context) == null) Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: TextButton.icon(
                   icon: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -71,7 +71,7 @@ class QuickViewPage extends StatelessWidget {
               ),
             ],
           ),
-          body: ext == 'pdf' ? PdfViewer.file(path) : (Platform.isWindows ? _ViaOffice(path: path) : _Office(path: path)),
+          body: ext == 'pdf' ? PdfViewer.file(path) : (Platform.isWindows && (ViewerHost.maybeOf(context)?.quiet != true || legacyOffice.contains(ext)) ? _ViaOffice(path: path) : _Office(path: path)),
         ),
       ),
     );
@@ -105,6 +105,13 @@ class _ViaOfficeState extends State<_ViaOffice> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // The app's own layout shows at once; Office's exact one replaces it.
+    if (!_done && !legacyOffice.contains(extOf(nameOf(widget.path)))) {
+      return Stack(children: [
+        Positioned.fill(child: _Office(path: widget.path)),
+        const Positioned(left: 0, right: 0, top: 0, child: LinearProgressIndicator(minHeight: 2)),
+      ]);
+    }
     if (!_done) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

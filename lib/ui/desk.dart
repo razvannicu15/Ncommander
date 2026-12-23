@@ -238,6 +238,27 @@ class DeskTitleBar extends StatelessWidget {
   }
 }
 
+/// Around a page shown inside the viewer: its bar goes away, its buttons move
+/// to the viewer's toolbar and what it learns about the file to the details.
+class ViewerHost extends InheritedWidget {
+  const ViewerHost({super.key, required this.actions, required this.facts, this.quiet = false, this.onEdit, required super.child});
+  final ValueNotifier<List<Widget>> actions;
+  final ValueNotifier<Map<String, String>> facts;
+
+  /// A preview beside the files: no sound, no slow converters.
+  final bool quiet;
+
+  /// Opens the editor properly (files from archives and servers go back there).
+  final VoidCallback? onEdit;
+
+  void addFacts(Map<String, String> m) => facts.value = {...facts.value, ...m};
+
+  static ViewerHost? maybeOf(BuildContext context) => context.getInheritedWidgetOfExactType<ViewerHost>();
+
+  @override
+  bool updateShouldNotify(ViewerHost old) => false;
+}
+
 /// App bar of a page; on the desktop a slim window caption.
 class PageBar extends StatelessWidget implements PreferredSizeWidget {
   const PageBar({super.key, required this.title, this.actions = const [], this.bottom, this.titleSpacing, this.toolbarHeight, this.backgroundColor, this.foregroundColor});
@@ -253,7 +274,17 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => Size.fromHeight((desktop ? _h : toolbarHeight ?? kToolbarHeight) + (bottom?.preferredSize.height ?? 0));
 
   @override
-  Widget build(BuildContext context) => desktop
+  Widget build(BuildContext context) {
+    final host = ViewerHost.maybeOf(context);
+    if (host != null) {
+      if (!host.quiet) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) host.actions.value = actions;
+        });
+      }
+      return SizedBox(height: bottom?.preferredSize.height ?? 0, child: bottom);
+    }
+    return desktop
       ? Column(children: [
           SizedBox(
             height: _h,
@@ -270,6 +301,7 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
           backgroundColor: backgroundColor,
           foregroundColor: foregroundColor,
         );
+  }
 }
 
 /// File name and details: two lines on a phone, one in a window caption.

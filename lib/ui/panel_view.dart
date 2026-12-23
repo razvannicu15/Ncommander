@@ -20,6 +20,8 @@ import '../services/office.dart';
 import '../services/store.dart';
 import 'connections.dart';
 import 'widgets.dart';
+import '../services/picture.dart';
+import 'viewer.dart';
 
 enum PanelAction {
   newTab,
@@ -1017,7 +1019,9 @@ class _PanelViewState extends State<PanelView> {
           ),
           child: Column(children: [
             Expanded(
-              child: image
+              child: desktop
+                  ? (canThumb(e) ? DeskThumb(e, px: _tilePx(context), fallback: icon, badge: true) : icon)
+                  : image
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.file(
@@ -1052,6 +1056,9 @@ class _PanelViewState extends State<PanelView> {
       ),
     );
   }
+
+  /// Thumbnail pixels: a few fixed sizes, so they are reused from memory.
+  static int _tilePx(BuildContext context) => ((136 * MediaQuery.devicePixelRatioOf(context)) / 64).ceil() * 64;
 
   static final _thumbs = <String, Future<Uint8List?>>{};
   static final _inTests = Platform.environment.containsKey('FLUTTER_TEST');

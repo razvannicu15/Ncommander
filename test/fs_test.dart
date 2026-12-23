@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,11 @@ import 'package:ncommander/models/entry.dart';
 import 'package:ncommander/services/fs.dart';
 import 'package:ncommander/services/sync.dart';
 import 'package:ncommander/core/text_encoding.dart';
+import 'package:archive/archive.dart';
+import 'package:ncommander/services/render.dart';
+import 'package:ncommander/services/store.dart';
+import 'package:ncommander/services/vfs.dart';
+import 'package:ncommander/services/zip.dart';
 
 late Directory tmp;
 
@@ -189,6 +195,102 @@ void main() {
     expect(File(p('out/z/sub/b.txt')).readAsStringSync(), 'beta');
     await extractOne(p('z.zip'), 'z/a.txt', p('one/a.txt'));
     expect(File(p('one/a.txt')).readAsStringSync(), 'alpha');
+  });
+
+  test('zip as a folder: add, replace, delete, rename, move out', () async {
+    write('z/a.txt', 'alpha');
+    write('z/sub/b.txt', 'beta' * 1000);
+    await ops().run(Job(JobKind.zip, [p('z/a.txt'), p('z/sub')], target: tmp.path, zipName: 'f.zip'));
+    final zip = p('f.zip');
+    final root = store.zipRoot(zip);
+    final v = vfsFor(root)!;
+
+    // Copy files and a folder in; one replaces an existing file.
+    write('new/a.txt', 'ALPHA 2');
+    write('new/poză.jpg', 'x' * 5000);
+    write('new/dir/deep/c.txt', 'gamma');
+    final j = Job(JobKind.copy, [p('new/a.txt'), p('new/poză.jpg'), p('new/dir')], target: root)..policy = const ConflictAnswer(ConflictAction.overwrite, forAll: true);
+    await ops().run(j);
+    expect(j.errors, isEmpty);
+    Future<Set<String>> names() async => (await readZip(zip)).where((e) => !e.isDir).map((e) => e.name).toSet();
+    expect(await names(), {'a.txt', 'poză.jpg', 'sub/b.txt', 'dir/deep/c.txt'});
+    // Another reader agrees with every byte.
+    Map<String, String> other() => {
+          for (final f in ZipDecoder().decodeBytes(File(zip).readAsBytesSync(), verify: true).files)
+            if (f.isFile) f.name: utf8.decode(f.readBytes()!),
+        };
+    expect(other()['a.txt'], 'ALPHA 2');
+    expect(other()['sub/b.txt'], 'beta' * 1000);
+    expect(other()['dir/deep/c.txt'], 'gamma');
+
+    await v.mkdir(root, 'gol');
+    expect((await v.list(root)).map((e) => e.name).toSet(), {'a.txt', 'poză.jpg', 'sub', 'dir', 'gol'});
+    await v.rename((await v.find(root, 'sub'))!, 'redenumit');
+    expect(await names(), contains('redenumit/b.txt'));
+
+    final before = File(zip).lengthSync();
+    final dj = Job(JobKind.delete, ['$root/poză.jpg'], items: [(await v.find(root, 'poză.jpg'))!]);
+    await ops().run(dj);
+    expect(dj.errors, isEmpty);
+    expect(File(zip).lengthSync(), lessThan(before - 4000), reason: 'space is given back');
+
+    final mj = Job(JobKind.move, ['$root/redenumit'], items: [(await v.find(root, 'redenumit'))!], target: p('afara'));
+    await ops().run(mj);
+    expect(mj.errors, isEmpty);
+    expect(File(p('afara/redenumit/b.txt')).readAsStringSync(), 'beta' * 1000);
+    expect(await names(), {'a.txt', 'dir/deep/c.txt'});
+    expect(other().length, 2);
+    expect(File('$zip.nctmp').existsSync(), isFalse);
+  });
+
+  test('zip made by another program; damaged data is reported', () async {
+    final a = Archive()
+      ..addFile(ArchiveFile.string('x/unu.txt', 'unu ' * 500))
+      ..addFile(ArchiveFile.string('doi.txt', 'doi'));
+    final bytes = ZipEncoder().encodeBytes(a);
+    // Something in front (self-extracting archive).
+    File(p('s.zip')).writeAsBytesSync([...List.filled(100, 7), ...bytes]);
+    final j = Job(JobKind.extract, [p('s.zip')], target: p('s'));
+    await ops().run(j);
+    expect(j.errors, isEmpty);
+    expect(File(p('s/x/unu.txt')).readAsStringSync(), 'unu ' * 500);
+    final broken = [...bytes];
+    broken[50] ^= 0xFF;
+    File(p('b.zip')).writeAsBytesSync(broken);
+    final b = Job(JobKind.extract, [p('b.zip')], target: p('b'));
+    await ops().run(b);
+    expect(b.errors, isNotEmpty);
+    expect(File(p('b/x/unu.txt')).existsSync(), isFalse, reason: 'no damaged file is left behind');
+    expect(crc32(utf8.encode('123456789')), 0xCBF43926);
+  });
+
+  test('built-in renderers: PSD, STL, DXF', () async {
+    // 4 × 2 RGB, RLE rows: red, then blue.
+    final b = BytesBuilder()
+      ..add('8BPS'.codeUnits)
+      ..add([0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 4, 0, 8, 0, 3])
+      ..add(List.filled(12, 0))
+      ..add([0, 1])
+      ..add([for (var i = 0; i < 6; i++) ...[0, 2]]);
+    for (final v in [255, 0, 0, 0, 0, 255]) {
+      b.add([253, v]); // four times v
+    }
+    File(p('t.psd')).writeAsBytesSync(b.takeBytes());
+    final r = renderPsd(p('t.psd'), 1000)!;
+    expect((r.w, r.h), (4, 2));
+    expect(r.rgba.sublist(0, 4), [255, 0, 0, 255]);
+    expect(r.rgba.sublist(16, 20), [0, 0, 255, 255]);
+
+    write('t.stl', 'solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 5\nendloop\nendfacet\nendsolid');
+    final s = renderStl(p('t.stl'), 64)!;
+    expect(s.triangles, 1);
+    expect(s.image.rgba.where((x) => x != 0), isNotEmpty);
+
+    write('t.dxf', ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '10', '0', '20', '0', '11', '10', '21', '5', '0', 'CIRCLE', '10', '1', '20', '1', '40', '3', '0', 'LWPOLYLINE', '70', '1', '10', '0', '20', '0', '10', '5', '20', '0', '10', '5', '20', '5', '0', 'ENDSEC', '0', 'EOF'].join('\n'));
+    final d = readDxf(p('t.dxf'));
+    expect(d.length, 3);
+    expect(d.first, [0, 0, 10, -5]);
+    expect(d.last.length, 8, reason: 'closed');
   });
 
   test('measure', () async {

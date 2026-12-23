@@ -36,6 +36,8 @@ import 'sync_page.dart';
 import 'widgets.dart';
 import 'zip_page.dart';
 import 'desk.dart';
+import '../services/picture.dart';
+import 'viewer.dart';
 
 class CommanderPage extends StatefulWidget {
   const CommanderPage({super.key, this.autoLoad = true});
@@ -152,6 +154,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       await cur.go(e.path);
       return;
     }
+    if (desktop && (isPicture(e.name) || isTextKind(e.kind))) return _viewer(e);
     if (isRemote(e.path)) {
       await _openRemote(e);
       return;
@@ -164,8 +167,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       } else {
         await _zipSheet(e);
       }
-    } else if (k == Kind.image && e.ext != 'svg') {
-      final imgs = cur.entries.where((x) => !x.isDir && x.kind == Kind.image && x.ext != 'svg').toList();
+    } else if (k == Kind.image && plainImages.contains(e.ext)) {
+      final imgs = cur.entries.where((x) => !x.isDir && plainImages.contains(x.ext)).toList();
       await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: ImagePage(images: imgs, start: imgs.indexOf(e)))));
     } else if (isTextKind(k)) {
       await _viewFile(e.path, e);
@@ -240,7 +243,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       await Navigator.of(context).push(pageRoute(
           window: const Size(760, 560),
           builder: (_) => EscCloses(child: ZipPage(path: path, extractTo: other.remote ? volumes.primary : other.path, onExtract: runner.add))));
-    } else if (k == Kind.image && extOf(name) != 'svg') {
+    } else if (k == Kind.image && plainImages.contains(extOf(name))) {
       await Navigator.of(context).push(pageRoute(builder: (_) => EscCloses(child: ImagePage(images: [local], start: 0))));
     } else if (isTextKind(k)) {
       await _viewFile(path, e);
@@ -268,6 +271,40 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     } else if (r == 'any') {
       await Native.open(e.path, '*/*', chooser: true);
     }
+  }
+
+  /// Alt+F9: where to unpack the selected archives (or the one under the
+  /// cursor), as simple as a copy.
+  Future<void> unpack() async {
+    if (cur.remote) {
+      toast(context, tr('Copiază întâi arhiva pe disc (F5)', 'Copy the archive to a disk first (F5)'), icon: Icons.info_outline);
+      return;
+    }
+    final zips = _sel.where((e) => e.ext == 'zip').toList();
+    if (zips.isEmpty) {
+      toast(context, tr('Pune cursorul pe o arhivă ZIP', 'Put the cursor on a ZIP archive'), icon: Icons.info_outline);
+      return;
+    }
+    if (!desktop) return _zipSheet(zips.first);
+    // One folder at the top already: no need for another around it.
+    var own = zips.length > 1;
+    if (!own) {
+      try {
+        final top = (await readZip(zips.first.path)).map((e) => e.name.split('/').first).toSet();
+        own = top.length > 1;
+      } catch (err) {
+        if (mounted) toast(context, remoteError(err), icon: Icons.error_outline);
+        return;
+      }
+    }
+    if (!mounted) return;
+    final r = await askUnpack(context, zips, other.remote ? cur.path : other.path, own);
+    if (r == null) return;
+    for (final z in zips) {
+      runner.add(Job(JobKind.extract, [z.path], target: r.$2 ? join(r.$1, stemOf(z.name)) : r.$1)
+        ..policy = const ConflictAnswer(ConflictAction.skipSame, forAll: true));
+    }
+    cur.clearSelection();
   }
 
   Future<void> _zipSheet(Entry e) async {
@@ -429,10 +466,10 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
 
   /// F8 / Del. Windows: to the Recycle Bin, with Shift for good ([forever]).
   Future<void> delete({bool forever = false}) async {
-    if (isNetList(cur.path) || cur.inZip) return;
+    if (isNetList(cur.path)) return;
     final items = _sel;
     if (items.isEmpty) return;
-    final cloud = cur.conn != null && cur.conn!.type != ConnType.ftp;
+    final cloud = cur.conn != null && !cur.inZip && cur.conn!.type != ConnType.ftp;
     final toBin = !forever && !cur.remote && winHasBin(cur.path);
     final where = cloud
         ? tr('Merge în coșul din cloud.', 'Goes to the cloud bin.')
@@ -802,7 +839,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         item('move', Icons.drive_file_move_outline, tr('Mutare', 'Move'), 'F6'),
         item('rename', Icons.drive_file_rename_outline, single != null ? tr('Redenumire', 'Rename') : tr('Redenumire multiplă', 'Multi-rename'), single != null ? 'F2' : 'Ctrl+M'),
         if (!cur.remote) item('zip', Icons.folder_zip_outlined, tr('Arhivează (ZIP)', 'Pack (ZIP)'), 'Alt+F5'),
-        if (single != null && single.ext == 'zip' && !cur.remote) item('unzip', Icons.unarchive_outlined, tr('Dezarhivează…', 'Unpack…'), 'Alt+F9'),
+        if (items.any((e) => e.ext == 'zip') && !cur.remote) item('unzip', Icons.unarchive_outlined, tr('Dezarhivează…', 'Unpack…'), 'Alt+F9'),
         const PopupMenuDivider(),
         item('path', Icons.content_copy_rounded, tr('Copiază calea', 'Copy path')),
         item('props', Icons.info_outline_rounded, tr('Proprietăți', 'Properties'), 'Alt+Enter'),
@@ -828,7 +865,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       case 'zip':
         await zip();
       case 'unzip':
-        await _zipSheet(single!);
+        await unpack();
       case 'path':
         await Clipboard.setData(ClipboardData(text: items.map((e) => isRemote(e.path) ? e.path : e.path.replaceAll('/', Platform.isWindows ? r'\' : '/')).join('\n')));
       case 'props':
@@ -925,12 +962,37 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
   /// and code get their own viewer; everything else (txt, log, ini, csv,
   /// files without extension, binaries) goes to the Lister.
   Future<void> quickView(Entry e) async {
-    if (e.isDir) return;
+    if (e.isDir || isNetList(e.path)) return;
+    if (desktop) return _viewer(e);
     final k = e.kind;
-    if ((k == Kind.image && e.ext != 'svg') || (k == Kind.archive && e.ext == 'zip') || k == Kind.apk) return open(e);
+    if ((k == Kind.image && plainImages.contains(e.ext)) || (k == Kind.archive && e.ext == 'zip') || k == Kind.apk) return open(e);
     final path = isRemote(e.path) ? await _fetch(e) : e.path;
     if (path == null || !mounted) return;
     await _viewFile(path, e);
+  }
+
+  /// Desktop: the viewer window, over all the files of the folder.
+  Future<void> _viewer(Entry e) async {
+    final p = cur;
+    final files = p.entries.where((x) => !x.isDir).toList();
+    var i = files.indexWhere((x) => x.path == e.path);
+    if (i < 0) {
+      files.insert(0, e);
+      i = 0;
+    }
+    await Navigator.of(context).push(pageRoute(
+        builder: (_) => EscCloses(
+            child: ViewerPage(
+                files: files,
+                start: i,
+                onMove: (x) => p.setCursor(x.name),
+                onEdit: (x, local) => _editEntry(x, local: local)))));
+  }
+
+  /// Ctrl+Q: the other panel shows the file under the cursor.
+  void togglePreview() {
+    setState(() => store.preview = !store.preview);
+    store.save(notify: false);
   }
 
   Future<void> _viewFile(String path, Entry e) async {
@@ -1053,14 +1115,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           item(tr('Nou…', 'New…'), 'F7', createNew),
           line,
           item(tr('Arhivare…', 'Pack…'), 'Alt+F5', cur.remote ? null : sel(zip)),
-          item(tr('Dezarhivare…', 'Unpack…'), 'Alt+F9', () {
-            final e = cur.cursorEntry;
-            if (e != null && e.ext == 'zip' && !isRemote(e.path)) {
-              _zipSheet(e);
-            } else {
-              toast(context, tr('Pune cursorul pe o arhivă ZIP', 'Put the cursor on a ZIP archive'), icon: Icons.info_outline);
-            }
-          }),
+          item(tr('Dezarhivare…', 'Unpack…'), 'Alt+F9', cur.remote ? null : unpack),
           line,
           item(tr('Proprietăți', 'Properties'), 'Alt+Enter', sel(() => showProperties(context, _sel))),
           item(tr('Ștergere', 'Delete'), 'F8', sel(delete)),
@@ -1095,6 +1150,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
           item(tr('Detaliat', 'Detailed'), 'Ctrl+F2', () => _setView(), on: !cur.table && !cur.grid),
           item(tr('Miniaturi', 'Thumbnails'), 'Ctrl+Shift+F1', () => _setView(grid: true), on: cur.grid),
           line,
+          item(tr('Previzualizare în celălalt panou', 'Preview in the other panel'), 'Ctrl+Q', togglePreview, on: store.preview),
           item(tr('Filtru rapid', 'Quick filter'), 'Ctrl+S', () => panelAction(cur, PanelAction.filter), on: cur.filtering),
           item(tr('Fișiere ascunse', 'Hidden files'), 'Ctrl+H', () => panelAction(cur, PanelAction.hidden), on: store.showHidden),
           item(tr('Reîmprospătează', 'Refresh'), 'Ctrl+R', () => panelAction(cur, PanelAction.refresh)),
@@ -1263,7 +1319,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       }),
       // Function keys
       sa(LogicalKeyboardKey.f3): k(_view),
-      _Ctrl(PhysicalKeyboardKey.keyQ): k(_view),
+      _Ctrl(PhysicalKeyboardKey.keyQ): k(desktop ? togglePreview : _view),
       sa(LogicalKeyboardKey.f4): k(_edit),
       sa(LogicalKeyboardKey.f5): k(() => target() ? copyMove(false) : null),
       sa(LogicalKeyboardKey.f6): k(() => target() ? copyMove(true) : null),
@@ -1279,10 +1335,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
       sa(LogicalKeyboardKey.f2, control: true, shift: true): k(syncFolders),
       sa(LogicalKeyboardKey.enter, alt: true, shift: true): k(() => panelAction(cur, PanelAction.dirSizes)),
       sa(LogicalKeyboardKey.f5, alt: true): k(() => target() ? zip() : null),
-      sa(LogicalKeyboardKey.f9, alt: true): k(() {
-        final e = at();
-        if (e != null && e.ext == 'zip' && !isRemote(e.path)) _zipSheet(e);
-      }),
+      sa(LogicalKeyboardKey.f9, alt: true): k(unpack),
       sa(LogicalKeyboardKey.enter, alt: true): k(() => target() ? showProperties(context, cur.selectedEntries) : null),
       // Panels and tabs
       _Ctrl(PhysicalKeyboardKey.keyU): k(swap),
@@ -1410,7 +1463,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         final total = row ? c.maxWidth : c.maxHeight;
         final div = desktop ? 8.0 : 1.0;
         final a = ((total - div) * split).floorToDouble();
-        Widget view(int i) => PanelView(
+        Widget view(int i) => desktop && store.preview && row && i != active
+            ? PreviewPane(panel: panels[active], onClose: togglePreview, onOpen: _viewer)
+            : PanelView(
               key: ValueKey('panel$i'),
               panel: panels[i],
               active: active == i,
@@ -1493,7 +1548,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         _BarButton(
             icon: marked ? Icons.star_rounded : Icons.star_outline_rounded,
             label: tr('Favorit', 'Favorite'),
-            enabled: !p.inZip && !isNetList(p.path),
+            enabled: !isNetList(p.path),
             onTap: () => panelAction(p, PanelAction.bookmark))
       else
         _BarButton(icon: Icons.search_rounded, label: tr('Caută', 'Search'), enabled: true, onTap: () => panelAction(p, PanelAction.search)),

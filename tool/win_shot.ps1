@@ -7,6 +7,10 @@ using System; using System.Runtime.InteropServices;
 public static class W {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  static void Put(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(40); }
+  public static void Keys(params byte[] k) { foreach (var x in k) Put(x, false); for (int i = k.Length - 1; i >= 0; i--) Put(k[i], true); }
 }
 "@
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -119,7 +123,7 @@ Start-Sleep -Seconds 3
 Shot "win_03_multirename"
 $sh.SendKeys("{ESC}")
 Start-Sleep -Seconds 2
-$sh.SendKeys("^m")
+[W]::Keys(0x11, 0x4D)
 Start-Sleep -Seconds 3
 Shot "win_03b_ctrl_m"
 $sh.SendKeys("{ESC}")
@@ -134,12 +138,13 @@ Start-Sleep -Seconds 2
 Shot "win_04_locations"
 $sh.SendKeys("{ESC}")
 Start-Sleep -Seconds 1
-$sh.SendKeys("^+{F1}")
+[W]::Keys(0x11, 0x10, 0x70)
 Start-Sleep -Seconds 3
+Start-Sleep -Seconds 2
 Shot "win_07_thumbnails"
-$sh.SendKeys("^{F1}")
+[W]::Keys(0x11, 0x70)
 Start-Sleep -Seconds 1
-$sh.SendKeys("^f")
+[W]::Keys(0x11, 0x46)
 Start-Sleep -Seconds 2
 Shot "win_08_ftp"
 $sh.SendKeys("{ESC}")
@@ -170,6 +175,22 @@ Shot "win_09_zip"
 $sh.SendKeys("{HOME}{ENTER}")
 Start-Sleep -Seconds 2
 Shot "win_12_zip_out"
+# Picture viewer, the next picture, and the preview in the other panel.
+$sh.SendKeys("{HOME}")
+for ($i = 0; $i -lt 14; $i++) { [W]::Keys(0x28) }
+$sh.SendKeys("{F3}")
+Start-Sleep -Seconds 3
+Shot "win_15_viewer"
+$sh.SendKeys("{ESC}")
+Start-Sleep -Seconds 1
+[W]::Keys(0x11, 0x51)
+Start-Sleep -Seconds 2
+Shot "win_16_preview"
+[W]::Keys(0x11, 0x51)
+[W]::Keys(0x11, 0x10, 0x70)
+Start-Sleep -Seconds 4
+Shot "win_17_grid"
+[W]::Keys(0x11, 0x70)
 Start-Sleep -Seconds 2
 [W]::ShowWindow($p.MainWindowHandle, 9) | Out-Null   # restore to default size
 Start-Sleep -Seconds 2

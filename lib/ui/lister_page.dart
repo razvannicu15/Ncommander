@@ -434,6 +434,8 @@ class _ListerPageState extends State<ListerPage> {
     final hw = HardwareKeyboard.instance;
     final ctrl = hw.isControlPressed || hw.isMetaPressed;
     final shift = hw.isShiftPressed;
+    // Alt+arrows: next / previous file, in the viewer.
+    if (hw.isAltPressed) return KeyEventResult.ignored;
     final page = (_v.hasClients ? _v.position.viewportDimension : 400) - _extent;
     void by(double d) {
       final c = _wrap && !_hex ? _wv : _v;

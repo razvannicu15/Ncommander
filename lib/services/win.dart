@@ -2,6 +2,7 @@
 // the system accent colour. Only called when Platform.isWindows.
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -285,5 +286,155 @@ void winCaption(int rgb, {required bool dark}) {
   } finally {
     calloc.free(v);
     calloc.free(cls);
+  }
+}
+
+// ------------------------------------------------- pictures from Windows
+
+/// Raw picture: 32-bit BGRA, premultiplied.
+typedef RawPicture = ({int w, int h, Uint8List bgra});
+
+final _ole32 = DynamicLibrary.open('ole32.dll');
+final _gdi32 = DynamicLibrary.open('gdi32.dll');
+final _coInit = _ole32.lookupFunction<Int32 Function(Pointer<Void>, Uint32), int Function(Pointer<Void>, int)>('CoInitializeEx');
+final _coUninit = _ole32.lookupFunction<Void Function(), void Function()>('CoUninitialize');
+final _createItem = _shell32.lookupFunction<Int32 Function(Pointer<Utf16>, Pointer<Void>, Pointer<Uint8>, Pointer<Pointer<Void>>),
+    int Function(Pointer<Utf16>, Pointer<Void>, Pointer<Uint8>, Pointer<Pointer<Void>>)>('SHCreateItemFromParsingName');
+final _getObject = _gdi32.lookupFunction<Int32 Function(IntPtr, Int32, Pointer<Uint8>), int Function(int, int, Pointer<Uint8>)>('GetObjectW');
+final _getDIBits = _gdi32.lookupFunction<Int32 Function(IntPtr, IntPtr, Uint32, Uint32, Pointer<Uint8>, Pointer<Int32>, Uint32),
+    int Function(int, int, int, int, Pointer<Uint8>, Pointer<Int32>, int)>('GetDIBits');
+final _deleteObject = _gdi32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('DeleteObject');
+final _getDC = _user32.lookupFunction<IntPtr Function(IntPtr), int Function(int)>('GetDC');
+final _releaseDC = _user32.lookupFunction<Int32 Function(IntPtr, IntPtr), int Function(int, int)>('ReleaseDC');
+
+/// IShellItemImageFactory {bcc18b79-ba16-442f-80c4-8a59c30c463b}
+const _iidFactory = [0x79, 0x8b, 0xc1, 0xbc, 0x16, 0xba, 0x2f, 0x44, 0x80, 0xc4, 0x8a, 0x59, 0xc3, 0x0c, 0x46, 0x3b];
+
+/// The picture Explorer shows for a file, at most [px] wide / tall: from
+/// Windows' own thumbnail cache when it has it, otherwise made by whatever is
+/// installed for that type (photos, RAW, HEIC, video, Office, CorelDRAW…).
+/// Null when Windows has no preview for it.
+Future<RawPicture?> winPicture(String path, int px) => Isolate.run(() => winPictureSync(path, px));
+
+RawPicture? winPictureSync(String path, int px) {
+  // Everything in one go: an isolate may change threads between events.
+  final hr = _coInit(nullptr, 2);
+  final name = winPath(path).toNativeUtf16();
+  final iid = calloc<Uint8>(16), out = calloc<Pointer<Void>>(), bmp = calloc<IntPtr>();
+  try {
+    for (var i = 0; i < 16; i++) {
+      iid[i] = _iidFactory[i];
+    }
+    if (_createItem(name, nullptr, iid, out) != 0) return null;
+    final obj = out.value;
+    final vt = obj.cast<Pointer<Pointer<NativeFunction<Void Function()>>>>().value;
+    final getImage = vt[3].cast<NativeFunction<Int32 Function(Pointer<Void>, Int64, Int32, Pointer<IntPtr>)>>().asFunction<int Function(Pointer<Void>, int, int, Pointer<IntPtr>)>();
+    final release = vt[2].cast<NativeFunction<Uint32 Function(Pointer<Void>)>>().asFunction<int Function(Pointer<Void>)>();
+    // 8 = only real previews, never the type's icon. SIZE travels in one register.
+    final r = getImage(obj, px << 32 | px, 8, bmp);
+    release(obj);
+    if (r != 0 || bmp.value == 0) return null;
+    return _pixels(bmp.value);
+  } finally {
+    calloc
+      ..free(iid)
+      ..free(out)
+      ..free(bmp)
+      ..free(name);
+    if (hr >= 0) _coUninit();
+  }
+}
+
+RawPicture? _pixels(int bitmap) {
+  final info = calloc<Uint8>(32);
+  final head = calloc<Int32>(16);
+  Pointer<Uint8> bits = nullptr;
+  final dc = _getDC(0);
+  try {
+    if (_getObject(bitmap, 32, info) == 0) return null;
+    final w = info.cast<Int32>()[1], h = info.cast<Int32>()[2].abs();
+    if (w <= 0 || h <= 0) return null;
+    head[0] = 40;
+    head[1] = w;
+    head[2] = -h; // first row on top
+    head[3] = 32 << 16 | 1;
+    bits = malloc<Uint8>(w * h * 4);
+    if (_getDIBits(dc, bitmap, 0, h, bits, head, 0) == 0) return null;
+    final px = Uint8List.fromList(bits.asTypedList(w * h * 4));
+    // Pictures without transparency come with an empty alpha channel.
+    var clear = true;
+    for (var i = 3; i < px.length; i += 4) {
+      if (px[i] != 0) {
+        clear = false;
+        break;
+      }
+    }
+    if (clear) {
+      for (var i = 3; i < px.length; i += 4) {
+        px[i] = 255;
+      }
+    }
+    return (w: w, h: h, bgra: px);
+  } finally {
+    _releaseDC(0, dc);
+    _deleteObject(bitmap);
+    if (bits != nullptr) malloc.free(bits);
+    calloc
+      ..free(info)
+      ..free(head);
+  }
+}
+
+/// WMF / EMF drawings, drawn by Windows' GDI+ on white.
+Future<RawPicture?> winMetafile(String path, int px) => Isolate.run(() => winMetafileSync(path, px));
+
+RawPicture? winMetafileSync(String path, int px) {
+  final g = DynamicLibrary.open('gdiplus.dll');
+  final start = g.lookupFunction<Int32 Function(Pointer<IntPtr>, Pointer<Uint32>, Pointer<Void>), int Function(Pointer<IntPtr>, Pointer<Uint32>, Pointer<Void>)>('GdiplusStartup');
+  final stop = g.lookupFunction<Void Function(IntPtr), void Function(int)>('GdiplusShutdown');
+  final load = g.lookupFunction<Int32 Function(Pointer<Utf16>, Pointer<IntPtr>), int Function(Pointer<Utf16>, Pointer<IntPtr>)>('GdipLoadImageFromFile');
+  final dim = g.lookupFunction<Int32 Function(IntPtr, Pointer<Float>, Pointer<Float>), int Function(int, Pointer<Float>, Pointer<Float>)>('GdipGetImageDimension');
+  final scan = g.lookupFunction<Int32 Function(Int32, Int32, Int32, Int32, Pointer<Uint8>, Pointer<IntPtr>), int Function(int, int, int, int, Pointer<Uint8>, Pointer<IntPtr>)>('GdipCreateBitmapFromScan0');
+  final ctx = g.lookupFunction<Int32 Function(IntPtr, Pointer<IntPtr>), int Function(int, Pointer<IntPtr>)>('GdipGetImageGraphicsContext');
+  final clear = g.lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>('GdipGraphicsClear');
+  final smooth = g.lookupFunction<Int32 Function(IntPtr, Int32), int Function(int, int)>('GdipSetSmoothingMode');
+  final draw = g.lookupFunction<Int32 Function(IntPtr, IntPtr, Int32, Int32, Int32, Int32), int Function(int, int, int, int, int, int)>('GdipDrawImageRectI');
+  final drop = g.lookupFunction<Int32 Function(IntPtr), int Function(int)>('GdipDisposeImage');
+  final dropG = g.lookupFunction<Int32 Function(IntPtr), int Function(int)>('GdipDeleteGraphics');
+  final token = calloc<IntPtr>(), input = calloc<Uint32>(8), p = calloc<IntPtr>(), size = calloc<Float>(2);
+  final name = winPath(path).toNativeUtf16();
+  Pointer<Uint8> bits = nullptr;
+  input[0] = 1;
+  if (start(token, input, nullptr) != 0) return null;
+  try {
+    if (load(name, p) != 0) return null;
+    final img = p.value;
+    dim(img, size, size + 1);
+    final iw = size[0], ih = size[1];
+    if (!(iw > 0 && ih > 0)) return null;
+    final k = px / (iw > ih ? iw : ih);
+    final w = (iw * k).round().clamp(1, px), h = (ih * k).round().clamp(1, px);
+    bits = calloc<Uint8>(w * h * 4);
+    if (scan(w, h, w * 4, 0xE200B, bits, p) != 0) return null;
+    final bmp = p.value;
+    ctx(bmp, p);
+    final gr = p.value;
+    clear(gr, 0xFFFFFFFF);
+    smooth(gr, 4);
+    final ok = draw(gr, img, 0, 0, w, h) == 0;
+    dropG(gr);
+    drop(img);
+    final out = ok ? Uint8List.fromList(bits.asTypedList(w * h * 4)) : null;
+    drop(bmp);
+    return out == null ? null : (w: w, h: h, bgra: out);
+  } finally {
+    stop(token.value);
+    if (bits != nullptr) calloc.free(bits);
+    calloc
+      ..free(token)
+      ..free(input)
+      ..free(p)
+      ..free(size)
+      ..free(name);
   }
 }

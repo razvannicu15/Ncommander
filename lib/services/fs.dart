@@ -15,6 +15,7 @@ import '../models/entry.dart';
 import 'remote_ops.dart';
 import 'vfs.dart';
 import 'win.dart';
+import 'zip.dart';
 
 /// Path helpers. Local paths are POSIX; remote ones look like
 /// "ftp://<connId>/folder/file" (also gdrive:// and onedrive://).
@@ -893,7 +894,7 @@ class FileOps {
 
   /// Runs [worker] in an isolate; it reports [done, total, name] lists and
   /// finally an error list.
-  Future<void> _runIsolate(Job job, void Function(List<Object?>) worker, List<Object?> args) async {
+  Future<void> _runIsolate(Job job, FutureOr<void> Function(List<Object?>) worker, List<Object?> args) async {
     final port = ReceivePort();
     final iso = await Isolate.spawn(worker, [port.sendPort, ...args], onExit: port.sendPort);
     final c = Completer<void>();
@@ -945,7 +946,7 @@ String _msg(Object e) {
   return e.toString();
 }
 
-void _zipWorker(List<Object?> a) {
+Future<void> _zipWorker(List<Object?> a) async {
   final send = a[0] as SendPort;
   final sources = (a[1] as List).cast<String>();
   final out = a[2] as String;
@@ -969,37 +970,36 @@ void _zipWorker(List<Object?> a) {
       items.add((s, nameOf(s), false));
     }
   }
-  final enc = ZipFileEncoder();
-  enc.create(out);
+  final z = ZipWriter.open(out, create: true);
   var done = 0;
   for (final (path, rel, dir) in items) {
     try {
       if (dir) {
-        enc.addArchiveFile(ArchiveFile.directory(rel));
+        z.addDir(rel, FileStat.statSync(path).modified);
       } else {
-        enc.addFileSync(File(path), rel);
+        await z.addFile(path, rel, FileStat.statSync(path).modified, pause: (_) => Future<void>.delayed(Duration.zero));
       }
     } catch (e) {
-      errors.add('$rel: $e');
+      errors.add('$rel: ${_msg(e)}');
     }
     done++;
     send.send([done, items.length, nameOf(path)]);
   }
-  enc.closeSync();
+  z.finish();
   send.send([errors]);
 }
 
-void _extractWorker(List<Object?> a) {
+Future<void> _extractWorker(List<Object?> a) async {
   final send = a[0] as SendPort;
   final zip = a[1] as String;
   final outDir = a[2] as String;
   final skip = (a.length > 3 ? a[3] as List : const []).cast<String>().toSet();
   final rename = (a.length > 4 ? a[4] as Map : const {}).cast<String, String>();
   final errors = <String>[];
-  final input = InputFileStream(zip);
+  RandomAccessFile? input;
   try {
-    final archive = ZipDecoder().decodeStream(input);
-    final files = archive.files;
+    input = File(zip).openSync();
+    final files = readZipDirFrom(input);
     var done = 0;
     final root = Directory(outDir).absolute.path;
     for (final f in files) {
@@ -1008,7 +1008,7 @@ void _extractWorker(List<Object?> a) {
         send.send([done, files.length, nameOf(f.name)]);
         continue;
       }
-      final rel = (rename[f.name] ?? f.name).replaceAll('\\', '/');
+      final rel = rename[f.name] ?? f.name;
       final dest = Directory('$root/$rel').absolute.path;
       final norm = Uri.file(dest).normalizePath().toFilePath();
       // Zip-slip guard: entries must stay inside the target folder.
@@ -1017,27 +1017,22 @@ void _extractWorker(List<Object?> a) {
         continue;
       }
       try {
-        if (f.isDirectory) {
+        if (f.isDir) {
           Directory(norm).createSync(recursive: true);
         } else {
           Directory(parentOf(norm)).createSync(recursive: true);
-          final out = OutputFileStream(norm);
-          f.writeContent(out);
-          out.closeSync();
-          try {
-            File(norm).setLastModifiedSync(f.lastModDateTime);
-          } catch (_) {}
+          await unzipFile(input, f, norm, pause: () => Future<void>.delayed(Duration.zero));
         }
       } catch (e) {
-        errors.add('$rel: $e');
+        errors.add('$rel: ${_msg(e)}');
       }
       done++;
       send.send([done, files.length, nameOf(rel)]);
     }
   } catch (e) {
-    errors.add('${nameOf(zip)}: $e');
+    errors.add('${nameOf(zip)}: ${_msg(e)}');
   } finally {
-    input.closeSync();
+    input?.closeSync();
   }
   send.send([errors]);
 }
@@ -1052,31 +1047,37 @@ class ZipItem {
   final DateTime modified;
 }
 
-Future<List<ZipItem>> readZip(String path) => Isolate.run(() {
-      final input = InputFileStream(path);
-      try {
-        final archive = ZipDecoder().decodeStream(input);
-        return [
-          for (final f in archive.files)
-            ZipItem(f.name.replaceAll('\\', '/'), f.size, f.isDirectory, f.lastModDateTime, f.crc32),
-        ];
-      } finally {
-        input.closeSync();
-      }
-    });
+Future<List<ZipItem>> readZip(String path) => Isolate.run(() => [
+      for (final f in readZipDir(path)) ZipItem(f.isDir ? f.name.substring(0, f.name.length - 1) : f.name, f.size, f.isDir, f.modified, f.crc),
+    ]);
+
+/// Unpacks [e] into the local file [dest]; an unfinished file is removed.
+Future<void> unzipFile(RandomAccessFile zip, ZipEntry e, String dest, {Future<void> Function()? pause}) async {
+  final out = File(dest).openSync(mode: FileMode.write);
+  try {
+    await unzipTo(zip, e, out.writeFromSync, pause: pause);
+    out.closeSync();
+  } catch (_) {
+    out.closeSync();
+    try {
+      File(dest).deleteSync();
+    } catch (_) {}
+    rethrow;
+  }
+  try {
+    File(dest).setLastModifiedSync(e.modified);
+  } catch (_) {}
+}
 
 /// Extracts one entry to [dest] (used to open a file from inside an archive).
-Future<void> extractOne(String zip, String entryName, String dest) => Isolate.run(() {
-      final input = InputFileStream(zip);
+Future<void> extractOne(String zip, String entryName, String dest) => Isolate.run(() async {
+      final f = File(zip).openSync();
       try {
-        final archive = ZipDecoder().decodeStream(input);
-        final f = archive.files.firstWhere((f) => f.name.replaceAll('\\', '/') == entryName);
+        final e = readZipDirFrom(f).firstWhere((e) => e.name == entryName);
         Directory(parentOf(dest)).createSync(recursive: true);
-        final out = OutputFileStream(dest);
-        f.writeContent(out);
-        out.closeSync();
+        await unzipFile(f, e, dest);
       } finally {
-        input.closeSync();
+        f.closeSync();
       }
     });
 

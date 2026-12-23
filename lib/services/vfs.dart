@@ -7,6 +7,7 @@ import 'vfs_ftp.dart';
 import 'vfs_gdrive.dart';
 import 'vfs_onedrive.dart';
 import 'vfs_zip.dart';
+import 'zip.dart';
 
 /// Called with bytes transferred since the last call.
 typedef OnBytes = void Function(int delta);
@@ -65,6 +66,11 @@ abstract class Vfs {
   /// Name the file gets on the phone (Google Docs become .docx etc).
   String localName(Entry e) => e.name;
 
+  /// Around a series of changes, for places that save them all at the end
+  /// (a zip writes its list of files once per job, not once per file).
+  void begin() {}
+  Future<void> end() async {}
+
   void close() {}
 }
 
@@ -104,6 +110,7 @@ class RemoteException implements Exception {
 
 String remoteError(Object e) {
   if (e is RemoteException) return e.message;
+  if (e is ZipFail) return e.message;
   final s = e.toString();
   if (s.contains('SocketException') || s.contains('Failed host lookup')) return tr('Fără conexiune la server', 'Can\'t reach the server');
   if (s.contains('TimeoutException')) return tr('Serverul nu răspunde', 'The server doesn\'t respond');

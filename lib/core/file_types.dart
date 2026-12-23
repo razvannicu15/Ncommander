@@ -8,6 +8,10 @@ const _map = <String, Kind>{
   // images
   'jpg': Kind.image, 'jpeg': Kind.image, 'png': Kind.image, 'gif': Kind.image, 'webp': Kind.image,
   'bmp': Kind.image, 'heic': Kind.image, 'heif': Kind.image, 'svg': Kind.image, 'dng': Kind.image, 'avif': Kind.image,
+  'jpe': Kind.image, 'jfif': Kind.image, 'ico': Kind.image, 'tif': Kind.image, 'tiff': Kind.image, 'jxl': Kind.image,
+  'cr2': Kind.image, 'cr3': Kind.image, 'nef': Kind.image, 'arw': Kind.image, 'orf': Kind.image, 'rw2': Kind.image, 'raf': Kind.image,
+  'psd': Kind.image, 'psb': Kind.image, 'ai': Kind.image, 'eps': Kind.image, 'cdr': Kind.image, 'cmx': Kind.image,
+  'wmf': Kind.image, 'emf': Kind.image, 'dxf': Kind.image, 'dwg': Kind.image,
   // video
   'mp4': Kind.video, 'mkv': Kind.video, 'avi': Kind.video, 'mov': Kind.video, 'webm': Kind.video,
   '3gp': Kind.video, 'm4v': Kind.video, 'ts': Kind.video, 'wmv': Kind.video,
@@ -31,6 +35,10 @@ const _map = <String, Kind>{
 };
 
 Kind kindOf(String name, {bool dir = false}) => dir ? Kind.folder : (_map[extOf(name)] ?? Kind.other);
+
+/// Pictures the system decodes everywhere; the others need a viewer of their
+/// own (desktop) or another app (Android).
+const plainImages = {'jpg', 'jpeg', 'jpe', 'jfif', 'png', 'gif', 'webp', 'bmp', 'heic', 'heif', 'dng', 'avif', 'ico'};
 
 /// Opens in the built-in editor.
 bool isTextKind(Kind k) => k == Kind.text || k == Kind.code;
