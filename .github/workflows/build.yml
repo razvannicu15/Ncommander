@@ -190,12 +190,12 @@ jobs:
           for red in "http://localhost:53124/" "ncommander://auth"; do
             for who in common consumers; do
               echo "== Microsoft redirect $red ($who):"
-              curl -s -m 30 -o /tmp/ms.html -D /tmp/ms.txt -G "https://login.microsoftonline.com/$who/oauth2/v2.0/authorize" \
+              curl -sL --max-redirs 6 -m 40 -A Mozilla/5.0 -o /tmp/ms.html -D /tmp/ms.txt -G "https://login.microsoftonline.com/$who/oauth2/v2.0/authorize" \
                 --data-urlencode "client_id=$MS" --data-urlencode "redirect_uri=$red" -d response_type=code -d response_mode=query \
                 --data-urlencode "scope=Files.ReadWrite offline_access" -d prompt=none -d state=x -d code_challenge_method=S256 \
                 -d code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM || true
-              grep -iE '^location:|^HTTP' /tmp/ms.txt | cut -c1-160
-              grep -oE 'AADSTS[0-9]+' /tmp/ms.html | sort -u || true
+              grep -iE '^location:' /tmp/ms.txt | cut -c1-130 | tail -2 || true
+              grep -oE 'AADSTS[0-9]+|"sErrorCode":"[^"]*"|error=[a-z_]+|redirect_uri[^.<]{0,80}not valid' /tmp/ms.html /tmp/ms.txt | sort -u | head -5 || true
             done
           done
           echo "== Google desktop client (invalid_grant = client is good, invalid_client = bad):"

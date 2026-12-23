@@ -9,6 +9,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/platform.dart';
 import '../core/text_encoding.dart';
+import '../core/themes.dart';
 import '../models/entry.dart';
 import '../models/panel.dart';
 import '../services/fs.dart';
@@ -990,112 +991,127 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     if (!remote) p.load(keepSelection: true, quiet: true);
   }
 
-  /// Total Commander's icon bar, on top of both panels.
-  Widget _toolBar(ColorScheme cs) {
-    final dark = cs.brightness == Brightness.dark;
-    Color tint(int light, int night) => Color(dark ? night : light);
-    final blue = tint(0xFF1F62C4, 0xFF7FB0FF), green = tint(0xFF2B8A3E, 0xFF76D08A), amber = tint(0xFFB87503, 0xFFF0BC5E), violet = tint(0xFF6A4BC4, 0xFFB7A2F7);
-    Widget tool(IconData icon, String tip, VoidCallback? onTap, Color color, {bool on = false}) => Tooltip(
-          message: tip,
-          waitDuration: const Duration(milliseconds: 400),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(3),
-            onTap: onTap,
-            child: Container(
-              width: 30,
-              height: 26,
-              decoration: on
-                  ? BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(3),
-                      border: Border.all(color: cs.primary.withValues(alpha: 0.5), width: 0.8),
-                    )
-                  : null,
-              child: Icon(icon, size: 19, color: color),
-            ),
+  /// Total Commander's menu line. Everything the app can do, with its keys.
+  Widget _menuBar(ColorScheme cs) {
+    final bar = DeskColors.of(cs, store.base).bar;
+    Widget item(String label, String keys, VoidCallback? run, {bool? on}) => MenuItemButton(
+          onPressed: run,
+          style: const ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size(230, 28)),
+            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+            textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13)),
           ),
+          leadingIcon: SizedBox(width: 16, child: on == true ? const Icon(Icons.check_rounded, size: 16) : null),
+          trailingIcon: Padding(
+            padding: const EdgeInsets.only(left: 24),
+            child: Text(keys, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          ),
+          child: Text(label),
         );
-    final sep = Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 5), color: cs.outlineVariant);
-    final list = !cur.grid && !cur.table;
+    const line = Divider(height: 7, thickness: 0.8);
+    Widget menu(String label, List<Widget> children) => SubmenuButton(
+          style: ButtonStyle(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 24)),
+            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 9)),
+            textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 13)),
+            foregroundColor: WidgetStatePropertyAll(cs.onSurface),
+          ),
+          menuStyle: MenuStyle(
+            shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4)),
+          ),
+          menuChildren: children,
+          child: Text(label),
+        );
+    VoidCallback sel(void Function() f) => () {
+          if (_target()) f();
+        };
     return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(color: cs.surfaceContainerLow, border: Border(bottom: BorderSide(color: cs.outlineVariant, width: 0.8))),
+      height: 25,
+      color: bar,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(children: [
-        tool(Icons.refresh_rounded, tr('Reîmprospătează (Ctrl+R)', 'Refresh (Ctrl+R)'), () => panelAction(cur, PanelAction.refresh), green),
-        sep,
-        tool(Icons.table_rows_outlined, tr('Compact (Ctrl+F1)', 'Compact (Ctrl+F1)'), () => _setView(table: true), blue, on: cur.table && !cur.grid),
-        tool(Icons.view_list_outlined, tr('Detaliat (Ctrl+F2)', 'Detailed (Ctrl+F2)'), () => _setView(), blue, on: list),
-        tool(Icons.grid_view_rounded, tr('Miniaturi (Ctrl+Shift+F1)', 'Thumbnails (Ctrl+Shift+F1)'), () => _setView(grid: true), blue, on: cur.grid),
-        sep,
-        tool(Icons.swap_horiz_rounded, tr('Inversează panourile (Ctrl+U)', 'Swap panels (Ctrl+U)'), swap, blue),
-        tool(Icons.drag_handle_rounded, tr('Același folder în celălalt panou', 'Same folder in the other panel'), () => other.go(cur.path), blue),
-        tool(Icons.tab_rounded, tr('Tab nou (Ctrl+T)', 'New tab (Ctrl+T)'), () => cur.newTab(), blue),
-        sep,
-        Builder(builder: (ctx) => tool(Icons.checklist_rounded, tr('Selecție', 'Selection'), () => _selectMenu(ctx), violet)),
-        tool(Icons.drive_file_rename_outline, tr('Redenumire multiplă (Ctrl+M)', 'Multi-rename (Ctrl+M)'), () => _target() ? multiRename() : null, violet),
-        tool(Icons.manage_search_rounded, tr('Caută (Alt+F7)', 'Search (Alt+F7)'), cur.remote ? null : () => _search(cur), violet),
-        tool(Icons.sync_rounded, tr('Sincronizare foldere (Ctrl+Shift+F2)', 'Synchronize folders (Ctrl+Shift+F2)'), syncFolders, green),
-        sep,
-        tool(Icons.folder_zip_outlined, tr('Arhivează (Alt+F5)', 'Pack (Alt+F5)'), () => _target() ? zip() : null, amber),
-        tool(Icons.unarchive_outlined, tr('Dezarhivează (Alt+F9)', 'Unpack (Alt+F9)'), () {
-          final e = cur.cursorEntry;
-          if (e != null && e.ext == 'zip' && !isRemote(e.path)) {
-            _zipSheet(e);
-          } else {
-            toast(context, tr('Pune cursorul pe o arhivă ZIP', 'Put the cursor on a ZIP archive'), icon: Icons.info_outline);
-          }
-        }, amber),
-        sep,
-        tool(Icons.dns_outlined, tr('Conectare FTP (Ctrl+F)', 'FTP connect (Ctrl+F)'), _ftp, blue),
+        menu(tr('Fișiere', 'Files'), [
+          item(tr('Vizualizare', 'View'), 'F3', _view),
+          item(tr('Editare', 'Edit'), 'F4', _edit),
+          line,
+          item(tr('Copiere…', 'Copy…'), 'F5', sel(() => copyMove(false))),
+          item(tr('Mutare…', 'Move…'), 'F6', sel(() => copyMove(true))),
+          item(tr('Redenumire', 'Rename'), 'F2', sel(rename)),
+          item(tr('Redenumire multiplă…', 'Multi-rename…'), 'Ctrl+M', sel(multiRename)),
+          item(tr('Nou…', 'New…'), 'F7', createNew),
+          line,
+          item(tr('Arhivare…', 'Pack…'), 'Alt+F5', cur.remote ? null : sel(zip)),
+          item(tr('Dezarhivare…', 'Unpack…'), 'Alt+F9', () {
+            final e = cur.cursorEntry;
+            if (e != null && e.ext == 'zip' && !isRemote(e.path)) {
+              _zipSheet(e);
+            } else {
+              toast(context, tr('Pune cursorul pe o arhivă ZIP', 'Put the cursor on a ZIP archive'), icon: Icons.info_outline);
+            }
+          }),
+          line,
+          item(tr('Proprietăți', 'Properties'), 'Alt+Enter', sel(() => showProperties(context, _sel))),
+          item(tr('Ștergere', 'Delete'), 'F8', sel(delete)),
+          item(tr('Ștergere definitivă', 'Delete for good'), 'Shift+F8', sel(() => delete(forever: true))),
+          line,
+          item(tr('Ieșire', 'Exit'), 'Alt+F4', _exit),
+        ]),
+        menu(tr('Selectare', 'Mark'), [
+          item(tr('Selectează după mască…', 'Select by mask…'), 'Num +', () => panelAction(cur, PanelAction.selectMask)),
+          item(tr('Selectează tot', 'Select all'), 'Ctrl+A', cur.selectAll),
+          item(tr('Inversează selecția', 'Invert selection'), 'Num *', cur.invert),
+          item(tr('Deselectează', 'Clear selection'), 'Num −', cur.clearSelection),
+        ]),
+        menu(tr('Comenzi', 'Commands'), [
+          item(tr('Căutare…', 'Search…'), 'Alt+F7', cur.remote ? null : () => _search(cur)),
+          item(tr('Sincronizare foldere…', 'Synchronize folders…'), 'Ctrl+Shift+F2', syncFolders),
+          item(tr('Mărimea folderelor', 'Folder sizes'), 'Alt+Shift+Enter', () => panelAction(cur, PanelAction.dirSizes)),
+          line,
+          item(tr('Inversează panourile', 'Swap panels'), 'Ctrl+U', swap),
+          item(tr('Același folder în celălalt panou', 'Same folder in the other panel'), '', () => other.go(cur.path)),
+          item(tr('Tab nou', 'New tab'), 'Ctrl+T', () => cur.newTab()),
+          line,
+          item(tr('Locații și favorite', 'Locations and bookmarks'), 'Ctrl+D', () => _scaffold.currentState?.openDrawer()),
+        ]),
+        menu(tr('Rețea', 'Net'), [
+          item(tr('Conectare FTP…', 'FTP connect…'), 'Ctrl+F', _ftp),
+          item(tr('Servere FTP', 'FTP servers'), '', () => cur.go(netFtp)),
+          item(tr('Google Drive și OneDrive', 'Google Drive and OneDrive'), '', () => cur.go(netCloud)),
+        ]),
+        menu(tr('Afișare', 'Show'), [
+          item(tr('Compact', 'Compact'), 'Ctrl+F1', () => _setView(table: true), on: cur.table && !cur.grid),
+          item(tr('Detaliat', 'Detailed'), 'Ctrl+F2', () => _setView(), on: !cur.table && !cur.grid),
+          item(tr('Miniaturi', 'Thumbnails'), 'Ctrl+Shift+F1', () => _setView(grid: true), on: cur.grid),
+          line,
+          item(tr('Filtru rapid', 'Quick filter'), 'Ctrl+S', () => panelAction(cur, PanelAction.filter), on: cur.filtering),
+          item(tr('Fișiere ascunse', 'Hidden files'), 'Ctrl+H', () => panelAction(cur, PanelAction.hidden), on: store.showHidden),
+          item(tr('Reîmprospătează', 'Refresh'), 'Ctrl+R', () => panelAction(cur, PanelAction.refresh)),
+        ]),
+        menu(tr('Setări', 'Configuration'), [
+          item(tr('Setări…', 'Settings…'), '', openSettings),
+        ]),
         const Spacer(),
-        tool(Icons.settings_outlined, tr('Setări', 'Settings'), openSettings, cs.onSurfaceVariant),
+        Tooltip(
+          message: tr('Setări', 'Settings'),
+          child: InkWell(onTap: openSettings, child: SizedBox(width: 30, height: 25, child: Icon(Icons.settings_outlined, size: 17, color: cs.onSurfaceVariant))),
+        ),
       ]),
     );
   }
 
-  /// Select all / by mask / invert / none, under the selection icon.
-  Future<void> _selectMenu(BuildContext ctx) async {
-    final box = ctx.findRenderObject() as RenderBox;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final at = box.localToGlobal(Offset.zero, ancestor: overlay);
-    PopupMenuItem<String> item(String id, IconData icon, String label, String keys) => PopupMenuItem(
-          value: id,
-          height: 36,
-          child: Row(children: [
-            Icon(icon, size: 18),
-            const SizedBox(width: 12),
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5))),
-            const SizedBox(width: 20),
-            Text(keys, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ]),
-        );
-    final r = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect((at + Offset(0, box.size.height)) & box.size, Offset.zero & overlay.size),
-      items: [
-        item('all', Icons.select_all_rounded, tr('Selectează tot', 'Select all'), 'Ctrl+A'),
-        item('mask', Icons.rule_rounded, tr('După mască…', 'By mask…'), 'Num +'),
-        item('invert', Icons.flip_rounded, tr('Inversează selecția', 'Invert selection'), 'Num *'),
-        item('none', Icons.deselect_rounded, tr('Deselectează', 'Clear selection'), 'Esc'),
-      ],
-    );
-    switch (r) {
-      case 'all':
-        cur.selectAll();
-      case 'mask':
-        final m = await askMask(context);
-        if (m != null) cur.selectMask(m.$1, add: m.$2);
-      case 'invert':
-        cur.invert();
-      case 'none':
-        cur.clearSelection();
+  void _exit() {
+    final busy = runner.current;
+    if (busy != null) {
+      toast(context, tr('Mai rulează o operație: așteaptă sau oprește-o', 'An operation is still running: wait or stop it'), icon: Icons.info_outline);
+      return;
     }
+    SystemNavigator.pop();
   }
 
   /// Total Commander's function-key bar (desktop).
   Widget _fnBar(ColorScheme cs) {
-    Widget key(String k, String label, VoidCallback onTap, {bool danger = false}) => Expanded(
+    Widget key(String k, String label, VoidCallback onTap) => Expanded(
           child: InkWell(
             onTap: onTap,
             child: Container(
@@ -1104,19 +1120,18 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
               decoration: BoxDecoration(border: Border(left: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6))),
               child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: '$k  ', style: TextStyle(fontWeight: FontWeight.w700, color: danger ? cs.error : cs.primary)),
-                  TextSpan(text: label, style: TextStyle(color: cs.onSurface)),
+                  TextSpan(text: '$k $label'),
                 ]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
+                style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w500, color: cs.onSurface),
               ),
             ),
           ),
         );
     return Container(
       decoration: BoxDecoration(
-        color: cs.surfaceContainer,
+        color: DeskColors.of(cs, store.base).bar,
         border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6)),
       ),
       child: Row(children: [
@@ -1125,7 +1140,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         key('F5', tr('Copiere', 'Copy'), () => _target() ? copyMove(false) : null),
         key('F6', tr('Mutare', 'Move'), () => _target() ? copyMove(true) : null),
         key('F7', tr('Nou', 'New'), createNew),
-        key('F8', tr('Ștergere', 'Delete'), () => _target() ? delete() : null, danger: true),
+        key('F8', tr('Ștergere', 'Delete'), () => _target() ? delete() : null),
+        key('Alt+F4', tr('Ieșire', 'Exit'), _exit),
       ]),
     );
   }
@@ -1351,7 +1367,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
             child: SafeArea(
           bottom: false,
           child: Column(children: [
-            if (desktop) _toolBar(cs),
+            if (desktop) _menuBar(cs),
             Expanded(child: _panels(cs)),
             JobBar(runner: runner),
             desktop ? _fnBar(cs) : _bottomBar(cs),
@@ -1371,7 +1387,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
   Widget _panels(ColorScheme cs) => LayoutBuilder(builder: (context, c) {
         final row = _sideBySide(MediaQuery.sizeOf(context));
         final total = row ? c.maxWidth : c.maxHeight;
-        const div = 1.0;
+        final div = desktop ? 5.0 : 1.0;
         final a = ((total - div) * split).floorToDouble();
         Widget view(int i) => PanelView(
               key: ValueKey('panel$i'),
@@ -1390,9 +1406,9 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
         final line = Container(
           width: row ? div : double.infinity,
           height: row ? double.infinity : div,
-          color: cs.outlineVariant.withValues(alpha: 0.7),
+          color: desktop ? DeskColors.of(cs, store.base).bar : cs.outlineVariant.withValues(alpha: 0.7),
         );
-        const zone = 22.0;
+        final zone = desktop ? 9.0 : 22.0;
         final handle = Positioned(
           // Stacked: only around the grip, so it doesn't fight list scrolling.
           left: row ? a + div / 2 - zone / 2 : c.maxWidth / 2 - 60,
@@ -1404,7 +1420,8 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
             behavior: HitTestBehavior.translucent,
             onHorizontalDragUpdate: row ? (d) => setState(() => split = (split + d.delta.dx / total).clamp(0.2, 0.8)) : null,
             onVerticalDragUpdate: row ? null : (d) => setState(() => split = (split + d.delta.dy / total).clamp(0.2, 0.8)),
-            child: Center(
+            // Desktop: a plain splitter bar, no grip.
+            child: desktop ? MouseRegion(cursor: row ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow) : Center(
               child: Container(
                 width: row ? 4 : 30,
                 height: row ? 30 : 4,
