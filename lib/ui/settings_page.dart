@@ -123,35 +123,23 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
           SectionTitle(tr('Limbă', 'Language')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: 'system', label: Text(tr('Automat', 'Automatic'))),
-                  const ButtonSegment(value: 'ro', label: Text('Română')),
-                  const ButtonSegment(value: 'en', label: Text('English')),
-                ],
-                selected: {store.language},
-                onSelectionChanged: (s) => _set(() => store.language = s.first),
-              ),
+            child: Segments<String>(
+              items: [('system', null, tr('Automat', 'Automatic'), on: true), ('ro', null, 'Română', on: true), ('en', null, 'English', on: true)],
+              value: store.language,
+              onChanged: (v) => _set(() => store.language = v),
             ),
           ),
           SectionTitle(tr('Aspect', 'Appearance')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<ThemeMode>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: ThemeMode.system, icon: const Icon(Icons.brightness_auto_outlined), label: Text(tr('Auto', 'Auto'))),
-                  ButtonSegment(value: ThemeMode.light, icon: const Icon(Icons.light_mode_outlined), label: Text(tr('Luminos', 'Light'))),
-                  ButtonSegment(value: ThemeMode.dark, icon: const Icon(Icons.dark_mode_outlined), label: Text(tr('Întunecat', 'Dark'))),
-                ],
-                selected: {store.themeMode},
-                onSelectionChanged: (s) => _set(() => store.themeMode = s.first),
-              ),
+            child: Segments<ThemeMode>(
+              items: [
+                (ThemeMode.system, Icons.brightness_auto_outlined, tr('Auto', 'Auto'), on: true),
+                (ThemeMode.light, Icons.light_mode_outlined, tr('Luminos', 'Light'), on: true),
+                (ThemeMode.dark, Icons.dark_mode_outlined, tr('Întunecat', 'Dark'), on: true),
+              ],
+              value: store.themeMode,
+              onChanged: (v) => _set(() => store.themeMode = v),
             ),
           ),
           const SizedBox(height: 18),
@@ -200,38 +188,26 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
           SectionTitle(tr('Panouri', 'Panels')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<PanelLayout>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: PanelLayout.auto, label: Text(layoutLabel(PanelLayout.auto))),
-                  ButtonSegment(value: PanelLayout.sideBySide, label: Text(layoutLabel(PanelLayout.sideBySide))),
-                  ButtonSegment(value: PanelLayout.stacked, label: Text(layoutLabel(PanelLayout.stacked))),
-                ],
-                selected: {store.layout},
-                onSelectionChanged: (s) => _set(() => store.layout = s.first),
-              ),
+            child: Segments<PanelLayout>(
+              items: [for (final l in const [PanelLayout.auto, PanelLayout.sideBySide, PanelLayout.stacked]) (l, null, layoutLabel(l), on: true)],
+              value: store.layout,
+              onChanged: (v) => _set(() => store.layout = v),
             ),
           ),
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: 0, icon: const Icon(Icons.view_list_outlined), label: Text(tr('Detaliat', 'Detailed'))),
-                  ButtonSegment(value: 1, icon: const Icon(Icons.table_rows_outlined), label: Text(tr('Compact', 'Compact'))),
-                  ButtonSegment(value: 2, icon: const Icon(Icons.grid_view_rounded), label: Text(tr('Miniaturi', 'Thumbnails'))),
-                ],
-                selected: {store.grid ? 2 : (store.table ? 1 : 0)},
-                onSelectionChanged: (s) => _set(() {
-                  store.grid = s.first == 2;
-                  if (s.first < 2) store.table = s.first == 1;
-                }),
-              ),
+            child: Segments<int>(
+              items: [
+                (0, Icons.view_list_outlined, tr('Detaliat', 'Detailed'), on: true),
+                (1, Icons.table_rows_outlined, tr('Compact', 'Compact'), on: true),
+                (2, Icons.grid_view_rounded, tr('Miniaturi', 'Thumbnails'), on: true),
+              ],
+              value: store.grid ? 2 : (store.table ? 1 : 0),
+              onChanged: (v) => _set(() {
+                store.grid = v == 2;
+                if (v < 2) store.table = v == 1;
+              }),
             ),
           ),
           const SizedBox(height: 12),

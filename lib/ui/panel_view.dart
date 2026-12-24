@@ -783,13 +783,37 @@ class _PanelViewState extends State<PanelView> {
       // lines; the start of the name used to slide out of view.
       final room = box.maxWidth * 0.96 - 8 - (crumbs.length > 1 ? 14 : 0);
       final (size, lines) = _fitTitle(context, crumbs.last.$1, room);
-      return ShaderMask(
-        shaderCallback: (r) => const LinearGradient(
-          colors: [Colors.transparent, Colors.black, Colors.black],
-          stops: [0, 0.04, 1],
-        ).createShader(r),
-        blendMode: BlendMode.dstIn,
-        child: ListView.builder(
+      // Parents show only when their whole name fits; the rest wait to the left,
+      // one swipe away. The current folder takes up the slack.
+      const arrow = 14.0, pad = 8.0;
+      final small = TextStyle(fontSize: 13 * fz, fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.w700 : FontWeight.w500);
+      double wide(TextPainter tp, [double max = double.infinity]) {
+        tp.layout(maxWidth: max);
+        final w = tp.width;
+        tp.dispose();
+        return w;
+      }
+
+      final here = wide(TextPainter(text: TextSpan(text: crumbs.last.$1, style: _titleStyle(context, size)), textDirection: TextDirection.ltr, maxLines: lines), math.max(0, room)) +
+          pad +
+          (crumbs.length > 1 ? arrow : 0);
+      var used = here;
+      var all = true;
+      for (var i = crumbs.length - 2; i >= 0; i--) {
+        final w = wide(TextPainter(
+                text: TextSpan(text: crumbs[i].$1, style: DefaultTextStyle.of(context).style.merge(small)),
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context))) +
+            pad +
+            (i > 0 ? arrow : 0);
+        if (used + w > box.maxWidth) {
+          all = false;
+          break;
+        }
+        used += w;
+      }
+      final slack = all ? 0.0 : math.max(0.0, box.maxWidth - used);
+      return ListView.builder(
           controller: _crumbs,
           scrollDirection: Axis.horizontal,
           itemCount: crumbs.length,
@@ -811,7 +835,7 @@ class _PanelViewState extends State<PanelView> {
                   padding: EdgeInsets.symmetric(horizontal: 4, vertical: last ? 0 : 6),
                   child: last
                       ? ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: math.max(0, room)),
+                          constraints: BoxConstraints(minWidth: slack == 0 ? 0 : here - pad - (i > 0 ? arrow : 0) + slack, maxWidth: math.max(room, here - pad - (i > 0 ? arrow : 0) + slack)),
                           child: Text(label,
                               maxLines: lines,
                               overflow: TextOverflow.ellipsis,
@@ -824,8 +848,7 @@ class _PanelViewState extends State<PanelView> {
               ),
             ]);
           },
-        ),
-      );
+        );
     });
   }
 

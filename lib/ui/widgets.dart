@@ -399,3 +399,49 @@ class _EscClosesState extends State<EscCloses> {
   @override
   Widget build(BuildContext context) => widget.child;
 }
+
+/// Segmented button for a full-width row on the phone: all labels get the same
+/// size, on one line. With large text the icons go first, then the size.
+class Segments<T> extends StatelessWidget {
+  const Segments({super.key, required this.items, required this.value, required this.onChanged});
+  final List<(T, IconData?, String, {bool on})> items;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        const pad = 10.0, gap = 8.0, icon = 18.0;
+        final base = (Theme.of(context).textTheme.labelLarge ?? const TextStyle(fontSize: 14))
+            .copyWith(letterSpacing: 0, fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.w700 : null);
+        double widest(double size) => items.fold(0.0, (m, x) {
+              final tp = TextPainter(text: TextSpan(text: x.$3, style: base.copyWith(fontSize: size)), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+              final w = tp.width;
+              tp.dispose();
+              return w > m ? w : m;
+            });
+        final room = box.maxWidth.isFinite ? box.maxWidth / items.length - pad * 2 - 3 : double.infinity;
+        var size = MediaQuery.textScalerOf(context).scale(base.fontSize ?? 14);
+        final icons = items.any((x) => x.$2 != null) && widest(size) + icon + gap <= room;
+        while (!icons && size > 10 && widest(size) > room) {
+          size -= 0.5;
+        }
+        return SizedBox(
+          width: box.maxWidth.isFinite ? box.maxWidth : null,
+          child: SegmentedButton<T>(
+            showSelectedIcon: false,
+            style: desktop ? null : const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: pad)), iconSize: WidgetStatePropertyAll(icon)),
+            segments: [
+              for (final (v, i, label, :on) in items)
+                ButtonSegment(
+                  value: v,
+                  enabled: on,
+                  icon: i != null && (desktop || icons) ? Icon(i) : null,
+                  label: desktop ? Text(label) : Text(label, maxLines: 1, softWrap: false, textScaler: TextScaler.noScaling, style: base.copyWith(fontSize: size, color: null)),
+                ),
+            ],
+            selected: {value},
+            onSelectionChanged: (s) => onChanged(s.first),
+          ),
+        );
+      });
+}

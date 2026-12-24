@@ -48,6 +48,7 @@ Future<(String, bool)?> askTarget(BuildContext context, {required bool move, req
         ),
       );
       return AppDialog(
+        scrollable: !desktop,
         icon: Icon(move ? Icons.drive_file_move_outline : Icons.file_copy_outlined),
         title: Text(move ? tr('Mută', 'Move') : tr('Copiază', 'Copy')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -252,6 +253,7 @@ Future<bool> confirmDelete(BuildContext context, List<Entry> items, {String? bin
   final r = await showDialog<bool>(
     context: context,
     builder: (ctx) => AppDialog(
+      scrollable: !desktop,
       icon: Icon(Icons.delete_outline, color: cs.error),
       title: Text(tr('Șterge ${_what(items)}?', 'Delete ${_what(items)}?')),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: desktop ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
@@ -317,6 +319,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
           );
       void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act, forAll: all));
       return AppDialog(
+        scrollable: !desktop,
         icon: const Icon(Icons.difference_outlined),
         title: Text(tr('Există deja', 'Already exists')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

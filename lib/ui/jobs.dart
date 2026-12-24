@@ -22,6 +22,13 @@ class JobRunner extends ChangeNotifier {
   Job? current;
   StreamSubscription<void>? _sub;
 
+  /// Shows [j] as the running operation (screenshots).
+  @visibleForTesting
+  void showOnly(Job? j) {
+    current = j;
+    notifyListeners();
+  }
+
   void add(Job j) {
     queue.add(j);
     notifyListeners();
@@ -125,52 +132,88 @@ class JobBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(desktop ? 12 : 16),
                 border: desktop ? Border.all(color: cs.outlineVariant) : null,
               ),
-              child: Row(children: [
-                Icon(jobIcon(j.kind), color: fg),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Row(children: [
-                      Expanded(
-                        child: Text(
-                          '${jobVerb(j.kind)}${j.totalFiles > 0 ? ' ${j.doneFiles}/${j.totalFiles}' : ''}${runner.queue.isNotEmpty ? '  +${runner.queue.length}' : ''}',
-                          style: TextStyle(fontWeight: FontWeight.w700, color: fg, fontFeatures: const [FontFeature.tabularFigures()]),
-                        ),
-                      ),
-                      Text(_pace(j), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg, fontFeatures: const [FontFeature.tabularFigures()])),
-                    ]),
-                    const SizedBox(height: 2),
-                    Row(children: [
-                      Expanded(
-                        child: Text(j.current.isEmpty ? '…' : j.current,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8))),
-                      ),
-                      if (j.totalBytes > 0) ...[
-                        const SizedBox(width: 10),
-                        Text('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}',
-                            style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8), fontFeatures: const [FontFeature.tabularFigures()])),
-                      ],
-                    ]),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(value: j.progress, minHeight: 5, backgroundColor: fg.withValues(alpha: 0.12)),
-                    ),
-                  ]),
-                ),
-                if (j.kind != JobKind.delete)
-                  IconButton(
-                    tooltip: j.paused ? tr('Continuă', 'Resume') : tr('Pauză', 'Pause'),
-                    icon: Icon(j.paused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: fg),
-                    onPressed: runner.togglePause,
-                  ),
-                IconButton(
-                  tooltip: tr('Oprește', 'Stop'),
-                  icon: Icon(Icons.close_rounded, color: fg),
-                  onPressed: runner.cancel,
-                ),
-              ]),
+              child: desktop ? _wide(j, fg) : _phone(j, fg),
             ),
     );
+  }
+
+  String _title(Job j) => '${jobVerb(j.kind)}${j.totalFiles > 0 ? ' ${j.doneFiles}/${j.totalFiles}' : ''}${runner.queue.isNotEmpty ? '  +${runner.queue.length}' : ''}';
+
+  List<Widget> _buttons(Job j, Color fg) => [
+        if (j.kind != JobKind.delete)
+          IconButton(
+            tooltip: j.paused ? tr('Continuă', 'Resume') : tr('Pauză', 'Pause'),
+            icon: Icon(j.paused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: fg),
+            onPressed: runner.togglePause,
+          ),
+        IconButton(
+          tooltip: tr('Oprește', 'Stop'),
+          icon: Icon(Icons.close_rounded, color: fg),
+          onPressed: runner.cancel,
+        ),
+      ];
+
+  Widget _progress(Job j, Color fg) => ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(value: j.progress, minHeight: 5, backgroundColor: fg.withValues(alpha: 0.12)),
+      );
+
+  static const _digits = [FontFeature.tabularFigures()];
+
+  /// A line that gets smaller instead of breaking or losing its end.
+  Widget _line(String text, TextStyle style, Alignment at) => FittedBox(fit: BoxFit.scaleDown, alignment: at, child: Text(text, maxLines: 1, softWrap: false, style: style));
+
+  /// Phone: each thing has the whole width, so large text fits too.
+  Widget _phone(Job j, Color fg) {
+    final soft = TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8), fontFeatures: _digits);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Icon(jobIcon(j.kind), color: fg, size: 22),
+        const SizedBox(width: 10),
+        Expanded(child: _line(_title(j), TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg, fontFeatures: _digits), Alignment.centerLeft)),
+        ..._buttons(j, fg),
+      ]),
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(j.current.isEmpty ? '…' : j.current, maxLines: 1, overflow: TextOverflow.ellipsis, style: soft),
+          const SizedBox(height: 7),
+          _progress(j, fg),
+          const SizedBox(height: 6),
+          Row(children: [
+            if (j.totalBytes > 0) Flexible(child: _line('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}', soft, Alignment.centerLeft)),
+            const SizedBox(width: 12),
+            Expanded(child: _line(_pace(j), soft.copyWith(fontWeight: FontWeight.w600, color: fg), Alignment.centerRight)),
+          ]),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _wide(Job j, Color fg) {
+    final soft = TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8), fontFeatures: _digits);
+    return Row(children: [
+      Icon(jobIcon(j.kind), color: fg),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Expanded(child: Text(_title(j), style: TextStyle(fontWeight: FontWeight.w700, color: fg, fontFeatures: _digits))),
+            Text(_pace(j), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg, fontFeatures: _digits)),
+          ]),
+          const SizedBox(height: 2),
+          Row(children: [
+            Expanded(child: Text(j.current.isEmpty ? '…' : j.current, maxLines: 1, overflow: TextOverflow.ellipsis, style: soft)),
+            if (j.totalBytes > 0) ...[
+              const SizedBox(width: 10),
+              Text('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}', style: soft),
+            ],
+          ]),
+          const SizedBox(height: 6),
+          _progress(j, fg),
+        ]),
+      ),
+      ..._buttons(j, fg),
+    ]);
   }
 }

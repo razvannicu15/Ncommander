@@ -8,6 +8,7 @@ import '../services/vfs.dart';
 import 'dialogs.dart';
 import 'panel_view.dart' show fmtDeskDate;
 import 'desk.dart';
+import 'widgets.dart';
 import '../core/platform.dart';
 
 /// Synchronize the folders of the two panels: compare, look over what would
@@ -231,15 +232,14 @@ class _SyncPageState extends State<SyncPage> {
     final bytes = copies.fold<int>(0, (s, r) => s + ((r.act == SyncDo.toRight ? r.left : r.right)?.size ?? 0));
     final oneWay = _mode != SyncMode.both;
 
-    final modes = SegmentedButton<SyncMode>(
-      showSelectedIcon: false,
-      segments: [
-        ButtonSegment(value: SyncMode.toRight, enabled: !_rightRo, icon: Icon(_toRight, size: 18), label: Text(tr('Spre $_rightName', 'To $_rightName'))),
-        ButtonSegment(value: SyncMode.both, enabled: !_leftRo && !_rightRo, icon: const Icon(Icons.sync_alt_rounded, size: 18), label: Text(tr('Ambele', 'Both'))),
-        ButtonSegment(value: SyncMode.toLeft, enabled: !_leftRo, icon: Icon(_toLeft, size: 18), label: Text(tr('Spre $_leftName', 'To $_leftName'))),
+    final modes = Segments<SyncMode>(
+      items: [
+        (SyncMode.toRight, _toRight, tr('Spre $_rightName', 'To $_rightName'), on: !_rightRo),
+        (SyncMode.both, Icons.sync_alt_rounded, tr('Ambele', 'Both'), on: !_leftRo && !_rightRo),
+        (SyncMode.toLeft, _toLeft, tr('Spre $_leftName', 'To $_leftName'), on: !_leftRo),
       ],
-      selected: {_mode},
-      onSelectionChanged: (s) => _setMode(s.first),
+      value: _mode,
+      onChanged: _setMode,
     );
     final mirror = CheckboxListTile(
       dense: true,
@@ -332,14 +332,14 @@ class _SyncPageState extends State<SyncPage> {
               const SizedBox(height: 12),
               if (wide)
                 Row(children: [
-                  modes,
+                  SizedBox(width: 380, child: modes),
                   const SizedBox(width: 20),
                   Expanded(child: mirror),
                   const SizedBox(width: 12),
                   SizedBox(width: 280, child: skip),
                 ])
               else ...[
-                SizedBox(width: double.infinity, child: modes),
+                modes,
                 mirror,
                 skip,
               ],

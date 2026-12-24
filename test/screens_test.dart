@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ncommander/core/i18n.dart';
@@ -20,6 +21,7 @@ import 'package:ncommander/ui/commander_page.dart';
 import 'package:ncommander/core/platform.dart';
 import 'package:ncommander/ui/sync_page.dart';
 import 'package:ncommander/ui/connections.dart';
+import 'package:ncommander/ui/dialogs.dart';
 import 'package:ncommander/ui/panel_view.dart';
 import 'package:ncommander/ui/editor_page.dart';
 import 'package:ncommander/ui/lister_page.dart';
@@ -540,6 +542,146 @@ void main() {
     a.deleteSync(recursive: true);
     c.deleteSync(recursive: true);
     await t.pumpWidget(const SizedBox());
+  }, skip: skip);
+
+  // Every screen on a phone with large bold text: nothing may overflow, and no
+  // word may be cut in two.
+  testWidgets('large text everywhere', (t) async {
+    debugDisableShadows = false;
+    addTearDown(() => debugDisableShadows = true);
+    store.language = 'ro';
+    setLanguage('ro');
+    store
+      ..base = 'paper'
+      ..accent = 'teal'
+      ..table = false
+      ..grid = false;
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    t.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(boldText: true);
+    addTearDown(() {
+      t.platformDispatcher.clearTextScaleFactorTestValue();
+      t.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      store.accent = 'amber';
+    });
+    await setup(t, size: const Size(1080, 2263), dpr: 3);
+    final broken = <String>[];
+    Future<void> look(String name) async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      for (Object? e = t.takeException(); e != null; e = t.takeException()) {
+        broken.add('$name: ${'$e'.split('\n').first}');
+      }
+      for (final r in t.allRenderObjects.whereType<RenderParagraph>()) {
+        if (!r.hasSize || !r.attached) continue;
+        final text = r.text.toPlainText();
+        if (text.length < 2 || text.codeUnitAt(0) > 0xE000) continue;
+        if (r.getMinIntrinsicWidth(double.infinity) > r.size.width + 1) broken.add('$name: "$text" broken or cut');
+        if (r.didExceedMaxLines) broken.add('$name: "$text" ends in …');
+      }
+      await shot(t, name);
+    }
+
+    Future<CommanderPageState> main({List<String> select = const [], String left = 'Download', String right = 'Documents'}) => commander(t, Brightness.light, left: left, right: right, select: select);
+    Future<void> over(String name, void Function(CommanderPageState s) open, {List<String> select = const []}) async {
+      final s = await main(select: select);
+      await t.runAsync(() async {
+        open(s);
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      });
+      await look(name);
+    }
+
+    var s = await main();
+    final j = Job(JobKind.copy, ['a'], target: 'b')
+      ..totalFiles = 262
+      ..doneFiles = 81
+      ..totalBytes = 11300000
+      ..doneBytes = 7000000
+      ..current = 'uploads/galerie/2026/tabara-de-vara-0081.jpg';
+    s.runner.showOnly(j);
+    j.ping(force: true);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1300)));
+    j.doneBytes = 7720000;
+    j.ping(force: true);
+    s.runner.showOnly(j);
+    await look('50_job');
+    j.pause();
+    s.runner.showOnly(j);
+    await look('51_job_paused');
+    s.runner.showOnly(null);
+
+    // Deep in an archive and at the top of a server.
+    s = await main();
+    await t.runAsync(() => s.panels[0].go(store.zipRoot('$home/Download/proiect.zip')));
+    await look('52_in_zip');
+
+    await over('53_more_file', (s) => s.more(), select: ['Factura_noiembrie.pdf']);
+    await over('54_more_none', (s) => s.more());
+    await over('55_copy', (s) => s.copyMove(false), select: ['poze_vacanta.zip', 'concert.mp4']);
+    await over('56_delete', (s) => s.delete(), select: ['poze_vacanta.zip', 'concert.mp4', 'Contract inchiriere.docx']);
+    await over(
+        '57_conflict',
+        (s) => askConflict(s.context,
+            ConflictInfo('Factura_noiembrie.pdf', srcSize: 245760, srcTime: DateTime(2026, 11, 20, 9, 41), dstSize: 1245760, dstTime: DateTime(2025, 9, 2, 19, 11))));
+    await over('58_errors', (s) => showErrors(s.context, '2 erori', ['uploads/galerie/tabara.jpg: Permission denied', 'index.php: 550 Not allowed']));
+    await over('59_new', (s) => s.createNew());
+    await over('60_rename', (s) => s.rename(), select: ['Contract inchiriere.docx']);
+    await over('61_sort', (s) => s.panelAction(s.panels[0], PanelAction.sort));
+    await over('62_mask', (s) => s.panelAction(s.panels[0], PanelAction.selectMask));
+    await over('63_props', (s) => showProperties(s.context, s.panels[0].entries.where((e) => e.name == 'concert.mp4').toList()));
+    await over('64_filter', (s) => s.panelAction(s.panels[0], PanelAction.filter));
+    await over('65_password', (s) => askPassword(s.context, title: 'Parolă principală nouă', message: 'Dacă o uiți, parolele salvate nu se mai pot recupera.', confirm: true));
+    await over('66_ftp_edit', (s) => editFtp(s.context));
+    await over('67_ftp_list', (s) => ftpConnectDialog(s.context));
+    await over('68_multi_rename', (s) => s.multiRename(), select: ['poze_vacanta.zip', 'concert.mp4', 'config.json']);
+    await over('69_search', (s) => s.panelAction(s.panels[0], PanelAction.search));
+
+    await main();
+    await t.tap(find.byTooltip('Locații').first);
+    await look('70_drawer');
+    await main();
+    await t.tap(find.byIcon(Icons.more_vert_rounded).first);
+    await look('71_panel_menu');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(app(const SettingsPage(), Brightness.light));
+    await look('72_settings_1');
+    for (final n in ['73_settings_2', '74_settings_3']) {
+      await t.drag(find.byType(ListView).first, const Offset(0, -620));
+      await look(n);
+    }
+
+    Future<void> page(String name, Widget w) async {
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(() async {
+        await t.pumpWidget(app(w, Brightness.light));
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+      });
+      await look(name);
+    }
+
+    await page('75_lister', ListerPage(path: '$home/Documents/notite.md'));
+    await page('76_editor', EditorPage(path: '$home/Documents/notite.md'));
+    await page('77_zip', ZipPage(path: '$home/Download/proiect.zip', extractTo: home, onExtract: (_) {}));
+    await page('78_sync', SyncPage(left: '$home/Download', right: '$home/Documents', stacked: true));
+
+    store.table = true;
+    await main(select: ['concert.mp4']);
+    await look('79_compact');
+    store
+      ..table = false
+      ..grid = true;
+    await main(left: 'DCIM/Camera');
+    await look('80_grid');
+    store.grid = false;
+    s = await main(select: ['concert.mp4', 'poze_vacanta.zip', 'podcast_ep42.mp3']);
+    s.panels[0].newTab('$home/DCIM/Camera');
+    await t.runAsync(() => s.panels[0].load());
+    await look('81_tabs');
+    await t.pumpWidget(const SizedBox());
+    // ignore: avoid_print
+    print('LOOK ${broken.length}\nLOOK ${broken.join('\nLOOK ')}');
   }, skip: skip);
 
   testWidgets('keyboard shortcuts', (t) async {
