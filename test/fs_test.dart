@@ -293,6 +293,34 @@ void main() {
     expect(d.last.length, 8, reason: 'closed');
   });
 
+  test('MP3 loudness and cover without decoding', () async {
+    // 400 frames, 128 kbps 44.1 kHz stereo; the second half is louder.
+    final b = BytesBuilder();
+    const jpg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4];
+    List<int> frames() => [
+          for (var i = 0; i < 400; i++)
+            ...() {
+              final f = List.filled(417, 0);
+              f.setAll(0, [0xFF, 0xFB, 0x90, 0x00]);
+              // global_gain: 8 bits from bit 41 of the side information.
+              final g = i < 200 ? 170 : 200;
+              f[4 + 5] = g >> 1;
+              f[4 + 6] = (g & 1) << 7;
+              return f;
+            }(),
+        ];
+    b.add(frames());
+    File(p('a.mp3')).writeAsBytesSync(b.takeBytes());
+    final a = readAudio(p('a.mp3'), 10);
+    expect(a.cover, isNull);
+    expect(a.peaks.length, 10);
+    expect(a.peaks.first, lessThan(0.2));
+    expect(a.peaks.last, 1);
+    final body = [0, ...'image/jpeg'.codeUnits, 0, 3, 0, ...jpg];
+    File(p('c.mp3')).writeAsBytesSync([...'ID3'.codeUnits, 3, 0, 0, 0, 0, 0, body.length + 10, ...'APIC'.codeUnits, 0, 0, 0, body.length, 0, 0, ...body, ...frames()]);
+    expect(readAudio(p('c.mp3'), 10).cover, jpg);
+  });
+
   test('measure', () async {
     write('m/a.txt', '12345');
     write('m/s/b.txt', '123');

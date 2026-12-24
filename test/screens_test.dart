@@ -1,8 +1,11 @@
 // Renders the main screens to PNG for visual review (CI uploads them).
 // Runs only when SCREEN_FONTS points to a folder with Roboto *.ttf files.
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -451,6 +454,21 @@ void main() {
       }
     });
     await shot(t, '42_grid');
+    // Types Windows has no thumbnail for: drawn by the app.
+    Directory('$home/Miniaturi').createSync();
+    final roboto = _anyFont();
+    if (roboto != null) roboto.copySync('$home/Miniaturi/font.ttf');
+    File('$home/Miniaturi/sunet.wav').writeAsBytesSync(_wav());
+    File('$home/Miniaturi/buget.xlsx').writeAsBytesSync(_xlsx());
+    final th = await commander(t, Brightness.light, left: 'Miniaturi', right: 'Download');
+    await t.runAsync(() async {
+      th.panels[0].setView(grid: true);
+      for (var i = 0; i < 25; i++) {
+        await t.pump(const Duration(milliseconds: 60));
+        await Future<void>.delayed(const Duration(milliseconds: 90));
+      }
+    });
+    await shot(t, '46_thumbs');
     final zipped = await commander(t, Brightness.light, left: 'Download', right: 'Documents');
     zipped.panels[0].setCursor('proiect.zip');
     zipped.panels[0].setView(table: true);
@@ -569,4 +587,54 @@ void main() {
     expect(p.path, '$home/Download', reason: '".." leaves the archive');
     await t.pump(const Duration(seconds: 2));
   }, skip: skip);
+}
+
+File? _anyFont() {
+  for (final d in ['/usr/share/fonts', '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts']) {
+    if (!Directory(d).existsSync()) continue;
+    for (final f in Directory(d).listSync(recursive: true)) {
+      if (f is File && f.path.toLowerCase().endsWith('.ttf') && !f.path.contains('Icons')) return f;
+    }
+  }
+  return null;
+}
+
+List<int> _wav() {
+  const n = 60000;
+  final d = ByteData(44 + n * 2);
+  void s(int o, String x) => [for (final (i, c) in x.codeUnits.indexed) d.setUint8(o + i, c)];
+  s(0, 'RIFF');
+  s(8, 'WAVEfmt ');
+  d
+    ..setUint32(16, 16, Endian.little)
+    ..setUint16(20, 1, Endian.little)
+    ..setUint16(22, 1, Endian.little)
+    ..setUint32(24, 8000, Endian.little)
+    ..setUint16(34, 16, Endian.little);
+  s(36, 'data');
+  d.setUint32(40, n * 2, Endian.little);
+  for (var i = 0; i < n; i++) {
+    final env = (math.sin(i / 5200).abs() * 0.8 + 0.15) * (0.6 + 0.4 * math.sin(i / 900).abs());
+    d.setInt16(44 + i * 2, (math.sin(i * 0.35) * env * 30000).round(), Endian.little);
+  }
+  return d.buffer.asUint8List();
+}
+
+List<int> _xlsx() {
+  const rows = [
+    ['Luna', 'Venit', 'Cheltuieli'],
+    ['Ianuarie', '5200', '4100'],
+    ['Februarie', '5200', '3875'],
+    ['Martie', '5450', '4630'],
+    ['Aprilie', '5450', '3990'],
+  ];
+  var x = '';
+  for (final (r, row) in rows.indexed) {
+    x += '<row r="${r + 1}">${[for (final (c, v) in row.indexed) '<c r="${'ABC'[c]}${r + 1}" ${int.tryParse(v) == null ? 't="inlineStr"><is><t>$v</t></is>' : '><v>$v</v>'}</c>'].join()}</row>';
+  }
+  final a = Archive()
+    ..addFile(ArchiveFile.string('xl/workbook.xml', '<workbook><sheets><sheet name="Foaie1" sheetId="1" r:id="rId1"/></sheets></workbook>'))
+    ..addFile(ArchiveFile.string('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'))
+    ..addFile(ArchiveFile.string('xl/worksheets/sheet1.xml', '<worksheet><sheetData>$x</sheetData></worksheet>'));
+  return ZipEncoder().encodeBytes(a);
 }

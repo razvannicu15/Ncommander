@@ -486,3 +486,95 @@ Map<String, String> readExif(String path) {
   }
   return out;
 }
+
+// ----------------------------------------------------------------- audio
+
+/// The cover inside an MP3 (ID3v2 "APIC"), and how loud the song is along its
+/// length (0..1, [bars] values). Loudness is read from the frame headers, so
+/// nothing has to be decoded; WAV samples are read directly.
+({Uint8List? cover, List<double> peaks}) readAudio(String path, int bars) {
+  final f = File(path).openSync();
+  final Uint8List b;
+  try {
+    b = f.readSync(math.min(f.lengthSync(), 40 << 20));
+  } finally {
+    f.closeSync();
+  }
+  final d = ByteData.sublistView(b);
+  int syncsafe(int o) => b[o] << 21 | b[o + 1] << 14 | b[o + 2] << 7 | b[o + 3];
+  Uint8List? cover;
+  final loud = <double>[];
+  var at = 0;
+  try {
+    if (b.length > 10 && b[0] == 0x49 && b[1] == 0x44 && b[2] == 0x33) {
+      final v = b[3], end = 10 + syncsafe(6);
+      var o = 10;
+      while (v >= 3 && o + 10 < end && b[o] != 0) {
+        final n = v == 4 ? syncsafe(o + 4) : d.getUint32(o + 4);
+        if (n <= 0 || o + 10 + n > b.length) break;
+        if (latin1.decode(b.sublist(o, o + 4)) == 'APIC' && cover == null) {
+          // The picture starts at its own signature.
+          for (var i = o + 10; i + 4 < math.min(o + 600, o + 10 + n); i++) {
+            if ((b[i] == 0xFF && b[i + 1] == 0xD8 && b[i + 2] == 0xFF) || (b[i] == 0x89 && b[i + 1] == 0x50 && b[i + 2] == 0x4E)) {
+              cover = Uint8List.fromList(b.sublist(i, o + 10 + n));
+              break;
+            }
+          }
+        }
+        o += 10 + n;
+      }
+      at = end;
+    }
+    if (cover == null && b.length > 44 && latin1.decode(b.sublist(0, 4)) == 'RIFF') {
+      var o = 12, bits = 16;
+      while (o + 8 < b.length) {
+        final id = latin1.decode(b.sublist(o, o + 4)), n = d.getUint32(o + 4, Endian.little);
+        if (id == 'fmt ') bits = d.getUint16(o + 22, Endian.little);
+        if (id == 'data' && bits == 16) {
+          final end = math.min(b.length, o + 8 + n) - 1;
+          final step = math.max(2, ((end - o - 8) ~/ (bars * 200)) & ~1);
+          for (var i = o + 8; i < end; i += step) {
+            loud.add(d.getInt16(i, Endian.little).abs() / 32768);
+          }
+          break;
+        }
+        o += 8 + n + (n & 1);
+      }
+    } else if (cover == null) {
+      const r1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
+      const r2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
+      const hz = [44100, 48000, 32000, 0];
+      while (at + 40 < b.length) {
+        final h = d.getUint32(at);
+        final ver = h >> 19 & 3, br = h >> 12 & 15, sr = hz[h >> 10 & 3];
+        if (h >> 21 != 0x7FF || ver == 1 || (h >> 17 & 3) != 1 || br == 0 || br == 15 || sr == 0) {
+          at++;
+          continue;
+        }
+        final one = ver == 3, mono = (h >> 6 & 3) == 3;
+        final rate = one ? sr : (ver == 2 ? sr ~/ 2 : sr ~/ 4);
+        final len = (one ? 144000 * r1[br] : 72000 * r2[br]) ~/ rate + (h >> 9 & 1);
+        // Bit position of the first "global_gain" in the side information.
+        final side = at + 4 + (h >> 16 & 1 == 0 ? 2 : 0);
+        final bit = one ? (mono ? 9 + 5 + 4 : 9 + 3 + 8) + 21 : (mono ? 8 + 1 : 8 + 2) + 21;
+        final p = side + bit ~/ 8;
+        final gain = (b[p] << 8 | b[p + 1]) >> (8 - bit % 8) & 0xFF;
+        loud.add(gain == 0 ? 0 : math.pow(2, (gain - 210) / 4).toDouble());
+        at += math.max(len, 24);
+      }
+    }
+  } catch (_) {
+    // A damaged file: what was read is enough.
+  }
+  if (loud.length < bars) return (cover: cover, peaks: const []);
+  final out = <double>[
+    for (var i = 0; i < bars; i++)
+      () {
+        final a = i * loud.length ~/ bars, z = (i + 1) * loud.length ~/ bars;
+        final part = loud.sublist(a, math.max(a + 1, z))..sort();
+        return part[part.length * 9 ~/ 10]; // one click doesn't make a peak
+      }(),
+  ];
+  final top = ([...out]..sort())[bars * 19 ~/ 20];
+  return (cover: cover, peaks: top <= 0 ? const [] : [for (final v in out) math.sqrt((v / top).clamp(0.0, 1.0))]);
+}

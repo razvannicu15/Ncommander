@@ -16,6 +16,7 @@ import '../core/format.dart';
 import '../core/text_encoding.dart';
 import '../models/entry.dart';
 import 'fs.dart';
+import 'office.dart';
 import 'render.dart';
 import 'vfs.dart';
 import 'vfs_zip.dart';
@@ -224,6 +225,145 @@ Future<Picture?> loadPicture(String path, int box) async {
   return windows();
 }
 
+// ---------------------------------- drawn when Windows has no thumbnail
+
+Future<ui.Image> _paint(int w, int h, void Function(ui.Canvas c) draw) async {
+  final rec = ui.PictureRecorder();
+  draw(ui.Canvas(rec));
+  final p = rec.endRecording();
+  final img = await p.toImage(w, h);
+  p.dispose();
+  return img;
+}
+
+void _text(ui.Canvas c, String s, Offset at, TextStyle style, {double width = double.infinity, int lines = 1, bool centre = false}) {
+  final tp = TextPainter(text: TextSpan(text: s, style: style), textDirection: TextDirection.ltr, maxLines: lines, ellipsis: lines == 1 ? '' : null, textAlign: centre ? TextAlign.center : TextAlign.start)
+    ..layout(minWidth: centre && width.isFinite ? width : 0, maxWidth: width);
+  tp.paint(c, at);
+  tp.dispose();
+}
+
+const _ink = Color(0xFF2A3340), _soft = Color(0xFF6B7686), _rule = Color(0xFFD5DBE3), _white = Color(0xFFFFFFFF);
+
+final _fonts = <String>{};
+
+/// A font shows itself: "Aa" and a few letters.
+Future<ui.Image> _drawFont(String path, int px) async {
+  final fam = 'thumb_${path.hashCode.toUnsigned(32)}_${File(path).lastModifiedSync().millisecondsSinceEpoch}';
+  if (_fonts.add(fam)) await ui.loadFontFromList(await File(path).readAsBytes(), fontFamily: fam);
+  final s = px.toDouble();
+  return _paint(px, px, (c) {
+    c.drawRect(Rect.fromLTWH(0, 0, s, s), Paint()..color = _white);
+    _text(c, 'Aa', Offset(s * 0.05, s * 0.13), TextStyle(fontFamily: fam, fontSize: s * 0.42, height: 1.15, color: _ink), width: s * 0.9, centre: true);
+    _text(c, 'abcdefg 123', Offset(s * 0.05, s * 0.72), TextStyle(fontFamily: fam, fontSize: s * 0.115, height: 1.2, color: _soft), width: s * 0.9, centre: true);
+  });
+}
+
+Future<({Uint8List? cover, List<double> peaks})> _audio(String p) => Isolate.run(() => readAudio(p, 26));
+
+/// The cover when the file has one, otherwise the shape of the sound.
+Future<ui.Image?> _drawAudio(String path, int px) async {
+  final a = await _audio(path);
+  if (a.cover != null) {
+    try {
+      return (await decodeImage(a.cover!, px)).image;
+    } catch (_) {}
+  }
+  if (a.peaks.isEmpty) return null;
+  final s = px.toDouble();
+  return _paint(px, px, (c) {
+    c.drawRect(Rect.fromLTWH(0, 0, s, s), Paint()..color = const Color(0xFFF1EBFA));
+    final step = s * 0.84 / a.peaks.length;
+    final pen = Paint()
+      ..color = const Color(0xFF8E5BD8)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = step * 0.58;
+    for (final (i, v) in a.peaks.indexed) {
+      final x = s * 0.08 + step * (i + 0.5), h = math.max(0.01, v) * s * 0.29;
+      c.drawLine(Offset(x, s / 2 - h), Offset(x, s / 2 + h), pen);
+    }
+  });
+}
+
+/// First cells of a workbook, first lines of a document or first slide.
+Future<ui.Image?> _drawOffice(OfficeContent o, int px) {
+  final s = px.toDouble();
+  if (o.sheets.isNotEmpty) {
+    final rows = o.sheets.first.rows.where((r) => r.any((c) => c.trim().isNotEmpty)).take(11).toList();
+    if (rows.isEmpty) return Future.value();
+    // Columns that hold something, as wide as their text.
+    final n = rows.fold(0, (m, r) => math.max(m, r.length));
+    final cols = [for (var i = 0; i < n; i++) if (rows.any((r) => i < r.length && r[i].trim().isNotEmpty)) i].take(5).toList();
+    final wide = [for (final i in cols) rows.fold(4, (m, r) => math.max(m, i < r.length ? r[i].length : 0)).clamp(4, 16)];
+    final total = wide.fold(0, (a, b) => a + b);
+    final unit = math.max(s / total, s * 0.042);
+    final h = s / 11, fs = s * 0.058;
+    return _paint(px, px, (c) {
+      c
+        ..clipRect(Rect.fromLTWH(0, 0, s, s))
+        ..drawRect(Rect.fromLTWH(0, 0, s, s), Paint()..color = _white)
+        ..drawRect(Rect.fromLTWH(0, 0, s, h), Paint()..color = const Color(0xFFDDF0E5));
+      final line = Paint()
+        ..color = _rule
+        ..strokeWidth = math.max(1, s / 256);
+      for (var y = 1; y <= 11; y++) {
+        c.drawLine(Offset(0, y * h), Offset(s, y * h), line);
+      }
+      var x = 0.0;
+      for (final (k, i) in cols.indexed) {
+        final w = wide[k] * unit;
+        for (final (y, r) in rows.indexed) {
+          final t = i < r.length ? r[i].trim() : '';
+          if (t.isEmpty) continue;
+          final num = y > 0 && double.tryParse(t.replaceAll(RegExp(r'[\s.,%]'), '')) != null;
+          c
+            ..save()
+            ..clipRect(Rect.fromLTWH(x, y * h, w - s * 0.012, h));
+          final tp = TextPainter(
+              text: TextSpan(text: t, style: TextStyle(fontSize: fs, color: _ink, fontWeight: y == 0 ? FontWeight.w700 : FontWeight.w400)), textDirection: TextDirection.ltr, maxLines: 1)
+            ..layout();
+          tp
+            ..paint(c, Offset(num ? math.max(x, x + w - tp.width - s * 0.025) : x + s * 0.02, y * h + (h - tp.height) / 2))
+            ..dispose();
+          c.restore();
+        }
+        x += w;
+        c.drawLine(Offset(x, 0), Offset(x, s), line);
+      }
+    });
+  }
+  if (o.slides.isNotEmpty) {
+    final t = o.slides.first.paragraphs.where((p) => p.trim().isNotEmpty).toList();
+    if (t.isEmpty) return Future.value();
+    final h = (s * 0.62).round();
+    return _paint(px, h, (c) {
+      c
+        ..drawRect(Rect.fromLTWH(0, 0, s, h.toDouble()), Paint()..color = _white)
+        ..drawRect(Rect.fromLTWH(0, 0, s * 0.03, h.toDouble()), Paint()..color = const Color(0xFFD9622B));
+      _text(c, t.first, Offset(s * 0.09, h * 0.18), TextStyle(fontSize: s * 0.1, height: 1.15, fontWeight: FontWeight.w700, color: _ink), width: s * 0.84, lines: 2);
+      _text(c, t.skip(1).take(3).join('\n'), Offset(s * 0.09, h * 0.62), TextStyle(fontSize: s * 0.055, height: 1.3, color: _soft), width: s * 0.84, lines: 3);
+    });
+  }
+  final p = o.paras.where((p) => p.text.trim().isNotEmpty).take(16).toList();
+  if (p.isEmpty) return Future.value();
+  final w = px * 0.72;
+  return _paint(w.round(), px, (c) {
+    c
+      ..drawRect(Rect.fromLTWH(0, 0, w, s), Paint()..color = _white)
+      ..clipRect(Rect.fromLTWH(0, 0, w, s * 0.95));
+    final tp = TextPainter(
+        text: TextSpan(children: [
+          for (final x in p)
+            TextSpan(text: '${x.bullet ? '• ' : ''}${x.text}\n', style: TextStyle(fontSize: s * (x.heading > 0 ? 0.058 : 0.04), height: 1.45, fontWeight: x.heading > 0 ? FontWeight.w700 : FontWeight.w400, color: _ink)),
+        ]),
+        textDirection: TextDirection.ltr)
+      ..layout(maxWidth: w * 0.82);
+    tp
+      ..paint(c, Offset(w * 0.09, s * 0.06))
+      ..dispose();
+  });
+}
+
 // ------------------------------------------------------ viewer's cache
 
 /// The last pictures seen and the ones next to them, so going from one to
@@ -323,8 +463,11 @@ class Thumbs {
     if (isPicture(e.name)) return (await loadPicture(e.path, px))?.image;
     if (const {Kind.doc, Kind.sheet, Kind.slides}.contains(e.kind) || const {'epub', 'kra', 'sketch'}.contains(ext)) {
       final b = await _embedded(e.path);
-      return b == null ? null : (await decodeImage(b, px)).image;
+      if (b != null) return (await decodeImage(b, px)).image;
+      return officeExts.contains(ext) && e.size < 20 << 20 ? _drawOffice(await readOffice(e.path), px) : null;
     }
+    if (const {'ttf', 'otf', 'ttc'}.contains(ext)) return _drawFont(e.path, px);
+    if (e.kind == Kind.audio) return _drawAudio(e.path, px);
     return null;
   }
 }
