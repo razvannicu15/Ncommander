@@ -23,3 +23,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload screens test/screens/*.png -R "${{ github.repository }}" --clobber
+
+  # The two pictures on noraz.ro/ncommander, from the released program.
+  site-pictures:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          gh release download latest -R $env:REPO -p Ncommander-windows.zip -D pkg
+          Expand-Archive pkg\Ncommander-windows.zip -DestinationPath C:\Ncommander
+          $exe = (Get-ChildItem C:\Ncommander -Recurse -Filter Ncommander.exe | Select-Object -First 1).FullName
+          ./tool/site_shot.ps1 -Exe $exe -Out shots
+          gh release upload screens (Get-ChildItem shots\*.png).FullName -R $env:REPO --clobber

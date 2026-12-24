@@ -412,14 +412,9 @@ void main() {
     await window('38_win_ftp', () => editFtp(s.context));
     // The viewer on a photo, and the preview in the other panel.
     await t.runAsync(() async {
-      for (final (i, c) in const [Color(0xFF3F7CC4), Color(0xFFDE8A3C), Color(0xFF3E9A78)].indexed) {
-        final rec = ui.PictureRecorder();
-        ui.Canvas(rec)
-          ..drawRect(const Rect.fromLTWH(0, 0, 1600, 1000), Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 1000), [c, const Color(0xFFF4E7D2)]))
-          ..drawCircle(const Offset(1180, 300), 120, Paint()..color = const Color(0xFFFFF6DC))
-          ..drawPath(Path()..addPolygon(const [Offset(0, 1000), Offset(420, 430), Offset(800, 860), Offset(1080, 560), Offset(1600, 1000)], true), Paint()..color = const Color(0xCC24384F));
-        final img = await rec.endRecording().toImage(1600, 1000);
-        File('$home/DCIM/Camera/A${i + 1}_munte.png').writeAsBytesSync((await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      // Real photographs (tool/demo/SURSE.md).
+      for (final f in Directory('tool/demo').listSync().whereType<File>().where((f) => f.path.endsWith('.jpg'))) {
+        f.copySync('$home/DCIM/Camera/${nameOf(f.path)}');
       }
     });
     final pics = await commander(t, Brightness.light, left: 'DCIM/Camera', right: 'Download');

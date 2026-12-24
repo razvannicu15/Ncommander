@@ -1071,7 +1071,8 @@ class _PanelViewState extends State<PanelView> {
             SizedBox(
               height: MediaQuery.textScalerOf(context).scale(12 * store.fontScale * fz) * 1.2 * 2 + 2,
               child: Text(
-                e.name,
+                // Long names break before the extension, not inside it.
+                e.name.lastIndexOf('.') > 0 ? e.name.replaceRange(e.name.lastIndexOf('.'), null, '\u200B${e.name.substring(e.name.lastIndexOf('.'))}') : e.name,
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
