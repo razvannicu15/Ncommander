@@ -680,8 +680,9 @@ void main() {
     await t.runAsync(() => s.panels[0].load());
     await look('81_tabs');
     await t.pumpWidget(const SizedBox());
+    final seen = {for (final b in broken) if (!RegExp(r'\.(jpg|pdf|docx|mp3|apk|xlsx|mp4|zip)"').hasMatch(b)) b};
     // ignore: avoid_print
-    print('LOOK ${broken.length}\nLOOK ${broken.join('\nLOOK ')}');
+    print('LOOK ${seen.length}\nLOOK ${seen.join('\nLOOK ')}');
   }, skip: skip);
 
   testWidgets('keyboard shortcuts', (t) async {

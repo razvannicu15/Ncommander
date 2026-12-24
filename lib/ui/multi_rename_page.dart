@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import 'widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../core/format.dart';
@@ -326,15 +328,20 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
   }
 
   Widget _findReplace(ColorScheme cs) => _card(cs, desktop ? tr('Caută și înlocuiește', 'Find and replace') : tr('CAUTĂ ȘI ÎNLOCUIEȘTE', 'FIND AND REPLACE'), [
-        Row(children: [
-          Expanded(child: TextField(controller: _search, decoration: _dec(tr('Caută', 'Find')))),
-          const SizedBox(width: 8),
-          Expanded(child: TextField(controller: _replace, decoration: _dec(tr('Înlocuiește cu', 'Replace with')))),
-        ]),
+        if (bigText(context)) ...[
+          TextField(controller: _search, decoration: _dec(tr('Caută', 'Find'))),
+          const SizedBox(height: 10),
+          TextField(controller: _replace, decoration: _dec(tr('Înlocuiește cu', 'Replace with'))),
+        ] else
+          Row(children: [
+            Expanded(child: TextField(controller: _search, decoration: _dec(tr('Caută', 'Find')))),
+            const SizedBox(width: 8),
+            Expanded(child: TextField(controller: _replace, decoration: _dec(tr('Înlocuiește cu', 'Replace with')))),
+          ]),
         const SizedBox(height: 8),
         Row(children: [
           SizedBox(
-            height: 32,
+            height: bigText(context) ? 40 : 32,
             child: FilterChip(
               label: Text(tr('Regex', 'Regex')),
               visualDensity: VisualDensity.compact,
@@ -345,8 +352,8 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
               },
             ),
           ),
-          const Spacer(),
-          SegmentedButton<CaseMode>(
+          const SizedBox(width: 8),
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: SegmentedButton<CaseMode>(
             showSelectedIcon: false,
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
             segments: [
@@ -360,7 +367,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
               _case = v.first;
               _recalc();
             },
-          ),
+          ))),
         ]),
         if (_error != null) ...[
           const SizedBox(height: 6),
@@ -415,26 +422,32 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
           border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6)),
         ),
         padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.paddingOf(context).bottom),
-        child: Row(children: [
-          Expanded(
-            child: Text(
-              [
-                tr('$_changes de redenumit', '$_changes to rename'),
-                if (_problems > 0) tr('$_problems cu probleme', '$_problems with problems'),
-              ].join(' · '),
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _problems > 0 ? cs.error : cs.onSurfaceVariant),
+        child: Builder(builder: (context) {
+          final count = Text(
+            [
+              tr('$_changes de redenumit', '$_changes to rename'),
+              if (_problems > 0) tr('$_problems cu probleme', '$_problems with problems'),
+            ].join(' · '),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _problems > 0 ? cs.error : cs.onSurfaceVariant),
+          );
+          final buttons = [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Anulează', 'Cancel'))),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: _changes > 0 && !_busy ? _run : null,
+              icon: _busy
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.drive_file_rename_outline, size: 18),
+              label: Text(tr('Redenumește', 'Rename')),
             ),
-          ),
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Anulează', 'Cancel'))),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: _changes > 0 && !_busy ? _run : null,
-            icon: _busy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.drive_file_rename_outline, size: 18),
-            label: Text(tr('Redenumește', 'Rename')),
-          ),
-        ]),
+          ];
+          if (!bigText(context)) return Row(children: [Expanded(child: count), ...buttons]);
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            count,
+            const SizedBox(height: 4),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons),
+          ]);
+        }),
       );
 
   Widget _preview(ColorScheme cs, bool wide) {

@@ -15,6 +15,19 @@ import 'desk.dart';
 import '../services/picture.dart';
 import 'viewer.dart';
 
+/// Phone set to clearly larger text: side-by-side things go one under another.
+bool bigText(BuildContext context) => !desktop && MediaQuery.textScalerOf(context).scale(10) > 11.6;
+
+/// One line that gets smaller rather than breaking or losing its end.
+class FitLine extends StatelessWidget {
+  const FitLine(this.text, {super.key, this.style, this.align = Alignment.centerLeft});
+  final String text;
+  final TextStyle? style;
+  final Alignment align;
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, alignment: align, child: Text(text, maxLines: 1, softWrap: false, style: style));
+}
+
 class MaxWidth extends StatelessWidget {
   const MaxWidth({super.key, required this.child, this.width = 720});
   final Widget child;

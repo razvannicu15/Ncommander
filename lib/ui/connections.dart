@@ -233,7 +233,7 @@ Future<Conn?> editFtp(BuildContext context, [Conn? existing]) async {
               Expanded(
                 child: ToggleTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('TLS (FTPS)'),
+                  title: Text(desktop ? 'TLS (FTPS)' : 'TLS', maxLines: 1),
                   value: tls,
                   onChanged: (v) => set(() => tls = v),
                 ),

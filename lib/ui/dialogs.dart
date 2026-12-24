@@ -209,16 +209,12 @@ Future<(String, bool)?> askNew(BuildContext context, String dir) {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
             width: double.infinity,
-            child: SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: true, icon: const Icon(Icons.create_new_folder_outlined), label: Text(tr('Folder', 'Folder'))),
-                ButtonSegment(value: false, icon: const Icon(Icons.note_add_outlined), label: Text(tr('Fișier', 'File'))),
-              ],
-              selected: {folder},
-              onSelectionChanged: (s) => set(() {
+            child: Segments<bool>(
+              items: [(true, Icons.create_new_folder_outlined, tr('Folder', 'Folder'), on: true), (false, Icons.note_add_outlined, tr('Fișier', 'File'), on: true)],
+              value: folder,
+              onChanged: (v) => set(() {
                 final wasDefault = ctl.text == tr('Folder nou', 'New folder') || ctl.text == tr('fisier.txt', 'file.txt');
-                folder = s.first;
+                folder = v;
                 if (wasDefault) {
                   ctl.text = folder ? tr('Folder nou', 'New folder') : tr('fisier.txt', 'file.txt');
                   final dot = ctl.text.lastIndexOf('.');
@@ -308,8 +304,8 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       Widget cell(String t, {bool head = false, bool hi = false}) => Padding(
             padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-            child: Text(t,
-                textAlign: head ? TextAlign.left : TextAlign.right,
+            child: FitLine(t,
+                align: head ? Alignment.centerLeft : Alignment.centerRight,
                 style: TextStyle(
                   fontSize: 13,
                   color: head ? cs.onSurfaceVariant : (hi ? cs.primary : null),
@@ -326,7 +322,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
           Text(info.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
           Table(
-            columnWidths: const {0: FlexColumnWidth(1.1), 1: FlexColumnWidth(1), 2: FlexColumnWidth(1)},
+            columnWidths: const {0: FlexColumnWidth(0.95), 1: FlexColumnWidth(1), 2: FlexColumnWidth(1)},
             border: TableBorder(horizontalInside: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6)),
             children: [
               TableRow(children: [cell('', head: true), cell(tr('Nou', 'New'), head: false), cell(tr('Existent', 'Existing'))]),

@@ -729,7 +729,7 @@ class _ListerPageState extends State<ListerPage> {
           bottom: _searchBar(cs),
           actions: [
             IconButton(tooltip: tr('Caută (Ctrl+F)', 'Find (Ctrl+F)'), onPressed: _openSearch, icon: const Icon(Icons.search)),
-            Padding(
+            if (wide) Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: SegmentedButton<bool>(
                 showSelectedIcon: false,
@@ -746,7 +746,7 @@ class _ListerPageState extends State<ListerPage> {
                 onPressed: () => _setWrap(!_wrap),
                 icon: const Icon(Icons.wrap_text),
               ),
-            IconButton(
+            if (wide) IconButton(
               tooltip: tr('Urmărește sfârșitul (F) — ca tail -f', 'Follow the end (F) — like tail -f'),
               isSelected: _follow,
               onPressed: () {
@@ -764,6 +764,11 @@ class _ListerPageState extends State<ListerPage> {
                     _toTop();
                   case 'end':
                     _toEnd();
+                  case 'hex':
+                    _setHex(!_hex);
+                  case 'follow':
+                    setState(() => _follow = !_follow);
+                    if (_follow) _toEnd();
                   case 'log':
                     setState(() => _logColors = !_logColors);
                   case 'wrap':
@@ -784,6 +789,10 @@ class _ListerPageState extends State<ListerPage> {
                 PopupMenuItem(value: 'end', child: Text(tr('Sfârșit (End)', 'End (End)'))),
                 if (widget.onEdit != null) PopupMenuItem(value: 'edit', child: Text(tr('Editează (F4)', 'Edit (F4)'))),
                 const PopupMenuDivider(),
+                if (!wide) ...[
+                  CheckedPopupMenuItem(value: 'hex', checked: _hex, child: const Text('Hex')),
+                  CheckedPopupMenuItem(value: 'follow', checked: _follow, child: Text(tr('Urmărește sfârșitul', 'Follow the end'))),
+                ],
                 if (text && !wide) CheckedPopupMenuItem(value: 'wrap', checked: _wrap, child: Text(tr('Încadrare rânduri (W)', 'Word wrap (W)'))),
                 if (text)
                   CheckedPopupMenuItem(value: 'log', checked: _logColors, child: Text(tr('Culori pentru log (ERROR, WARN)', 'Log colours (ERROR, WARN)'))),

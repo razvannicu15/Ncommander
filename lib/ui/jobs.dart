@@ -7,6 +7,7 @@ import '../core/i18n.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
 import 'dialogs.dart';
+import 'widgets.dart';
 import '../core/platform.dart';
 import '../core/themes.dart';
 import '../services/store.dart';
@@ -160,9 +161,6 @@ class JobBar extends StatelessWidget {
 
   static const _digits = [FontFeature.tabularFigures()];
 
-  /// A line that gets smaller instead of breaking or losing its end.
-  Widget _line(String text, TextStyle style, Alignment at) => FittedBox(fit: BoxFit.scaleDown, alignment: at, child: Text(text, maxLines: 1, softWrap: false, style: style));
-
   /// Phone: each thing has the whole width, so large text fits too.
   Widget _phone(Job j, Color fg) {
     final soft = TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8), fontFeatures: _digits);
@@ -170,7 +168,7 @@ class JobBar extends StatelessWidget {
       Row(children: [
         Icon(jobIcon(j.kind), color: fg, size: 22),
         const SizedBox(width: 10),
-        Expanded(child: _line(_title(j), TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg, fontFeatures: _digits), Alignment.centerLeft)),
+        Expanded(child: FitLine(_title(j), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg, fontFeatures: _digits))),
         ..._buttons(j, fg),
       ]),
       Padding(
@@ -181,9 +179,9 @@ class JobBar extends StatelessWidget {
           _progress(j, fg),
           const SizedBox(height: 6),
           Row(children: [
-            if (j.totalBytes > 0) Flexible(child: _line('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}', soft, Alignment.centerLeft)),
+            if (j.totalBytes > 0) Flexible(child: FitLine('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}', style: soft)),
             const SizedBox(width: 12),
-            Expanded(child: _line(_pace(j), soft.copyWith(fontWeight: FontWeight.w600, color: fg), Alignment.centerRight)),
+            Expanded(child: FitLine(_pace(j), style: soft.copyWith(fontWeight: FontWeight.w600, color: fg), align: Alignment.centerRight)),
           ]),
         ]),
       ),

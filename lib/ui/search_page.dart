@@ -167,7 +167,7 @@ class _SearchPageState extends State<SearchPage> {
           onSubmitted: (_) => _start(),
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            hintText: tr('Nume sau mască (*.pdf)', 'Name or mask (*.pdf)'),
+            hintText: bigText(context) ? tr('Nume, *.pdf', 'Name, *.pdf') : tr('Nume sau mască (*.pdf)', 'Name or mask (*.pdf)'),
             filled: false,
             border: InputBorder.none,
           ),

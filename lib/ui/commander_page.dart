@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:io';
 
@@ -615,6 +616,22 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     final t = Theme.of(context).textTheme;
     final bytes = items.fold<int>(0, (s, e) => s + (e.isDir ? 0 : e.size));
 
+    // Four across: the phone's text size, as far as the longest word allows.
+    final tileW = (math.min(MediaQuery.sizeOf(context).width, 640) - 24) / 4;
+    var tileFont = MediaQuery.textScalerOf(context).scale(12);
+    double wordW(String w) {
+      final tp = TextPainter(text: TextSpan(text: w, style: _barStyle(context, tileFont)), textDirection: TextDirection.ltr)..layout();
+      final r = tp.width;
+      tp.dispose();
+      return r;
+    }
+
+    for (final w in tr('Sincronizare Vizualizare Proprietăți Arhivează panourile', 'Synchronize Properties Bookmark').split(' ')) {
+      while (tileFont > 10 && wordW(w) > tileW - 4) {
+        tileFont -= 0.5;
+      }
+    }
+
     Widget tile(String id, IconData icon, String label) => InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.pop(context, id),
@@ -628,16 +645,16 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
                 child: Icon(icon, color: cs.onSecondaryContainer),
               ),
               const SizedBox(height: 6),
-              Text(label, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 12, height: 1.15)),
+              Text(label, textAlign: TextAlign.center, maxLines: 2, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: tileFont, height: 1.15)),
             ]),
           ),
         );
 
-    Widget grid(List<Widget> tiles) => GridView.count(
+    Widget grid(List<Widget> tiles) => GridView(
           shrinkWrap: true,
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 4,
-          childAspectRatio: 0.92,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisExtent: 76 + tileFont * 1.15 * 2),
           children: tiles,
         );
 
