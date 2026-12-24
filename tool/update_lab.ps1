@@ -1,6 +1,6 @@
 ﻿# Reproduces an update the way a person does it: the "Restart" button, or
 # impatient double clicks. Prints what happens every second.
-param([string]$Setup, [string]$Mode, [string]$Out)
+param([string]$Setup, [string]$Mode, [string]$Out, [int]$Build = 0)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -27,7 +27,9 @@ function State($t) {
   $u = (Get-ChildItem "$dir\update" -ErrorAction SilentlyContinue | ForEach-Object Name) -join ','
   Write-Host ("{0,3}s exe={1} so={2} dll={3} update=({4}) {5}" -f $t, $v, (Test-Path "$dir\data\app.so"), (Test-Path "$dir\flutter_windows.dll"), $u, ($p -join ' '))
 }
-Write-Host "=== $Mode"
+$old = (Get-Item "$dir\Ncommander.exe").VersionInfo.ProductVersion
+Write-Host "=== $Mode, installed $old"
+if ($Build -and [int]($old -replace '^0\.1\.(\d+).*', '$1') -lt 196) { Write-Host 'OK    versions before 196 stay as they are (weaker update)'; exit 0 }
 Start-Process "$dir\Ncommander.exe"
 Start-Sleep -Seconds 1
 $h = (Get-Process Ncommander).MainWindowHandle
@@ -63,4 +65,11 @@ Start-Sleep -Seconds 8
 State 99
 Shot 'again'
 Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting'} -MaxEvents 4 -ErrorAction SilentlyContinue | Where-Object Message -match 'Ncommander' | ForEach-Object { Write-Host ($_.Message -replace "`r?`n",' ').Substring(0,400) }
+if (Test-Path "$dir\update.log") { Get-Content "$dir\update.log" | ForEach-Object { Write-Host "  log $_" } }
+if ($Build) {
+  $new = (Get-Item "$dir\Ncommander.exe").VersionInfo.ProductVersion
+  $win = @(Get-Process Ncommander -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count
+  if ($new -notlike "0.1.$Build*" -or -not $win) { Write-Host "::error::$Mode`: $old became $new, windows: $win"; exit 1 }
+  Write-Host "OK    $Mode`: $old updated itself to $new"
+}
 exit 0

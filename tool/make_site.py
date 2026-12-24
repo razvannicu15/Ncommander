@@ -9,7 +9,8 @@ import hashlib, json, os, shutil, sys
 
 build, date, src = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 version = f"0.1.{build}"
-kinds = {"windows": ("Ncommander-windows.zip", f"Ncommander-{version}-portabil.zip"),
+# "win", not "windows": versions up to 195 must not find it (see updater.dart).
+kinds = {"win": ("Ncommander-windows.zip", f"Ncommander-{version}-portabil.zip"),
          "installer": ("Ncommander-setup.exe", f"Ncommander-{version}-setup.exe"),
          "android": ("Ncommander-android.apk", f"Ncommander-{version}.apk")}
 for d in ("files", "github"):
@@ -36,8 +37,8 @@ for where, data in (("site", site), ("github", hub)):
 page = open("out/site/index.html", encoding="utf-8").read()
 d = date.split("-")
 for k, v in {"VERSION": version, "DATE": f"{d[2]}.{d[1]}.{d[0]}",
-             "SETUP": kinds["installer"][1], "ZIP": kinds["windows"][1], "APK": kinds["android"][1],
-             "SETUP_MB": str(round(site["installer"]["size"] / 1e6)), "ZIP_MB": str(round(site["windows"]["size"] / 1e6)),
+             "SETUP": kinds["installer"][1], "ZIP": kinds["win"][1], "APK": kinds["android"][1],
+             "SETUP_MB": str(round(site["installer"]["size"] / 1e6)), "ZIP_MB": str(round(site["win"]["size"] / 1e6)),
              "APK_MB": str(round(site["android"]["size"] / 1e6))}.items():
     page = page.replace("{{" + k + "}}", v)
 assert "{{" not in page, "placeholder left in the page"

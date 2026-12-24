@@ -16,14 +16,21 @@ import 'zip.dart';
 /// the size and SHA-256 written there.
 ///
 /// Windows: the new version is unpacked in "update\new" beside the program.
-/// At the next start (or "Restart") the new Ncommander.exe itself puts its
-/// files in place and opens the program. If anything fails, the old files go
-/// back. Settings are never touched.
+/// At the next start (or "Restart") the running program moves its own files
+/// aside, moves the new ones in and opens the new version. It stays until the
+/// new version says it is on screen; when that doesn't happen (blocked by an
+/// antivirus, damaged…) the old files go back and it carries on. Settings are
+/// never touched. What happened is written in update.log.
 
 /// Build number of this program; null for local builds, which never update.
 final int? myBuild = int.tryParse(const String.fromEnvironment('BUILD'));
 
 const _sources = ['https://noraz.ro/ncommander/', 'https://github.com/razvannicu15/Ncommander/releases/download/latest/'];
+
+/// The package's name in version.json. Versions up to 195 look for "windows"
+/// and had a weaker way to update, so they no longer find anything by
+/// themselves: from those, the installer is needed once.
+const windowsKey = 'win';
 
 /// The published version, for this system.
 class Release {
@@ -68,7 +75,7 @@ class Updater extends ChangeNotifier {
     _set(UpdateStep.checking);
     Release? r;
     for (final s in _sources) {
-      r = await lookup(Uri.parse(s), Platform.isAndroid ? 'android' : 'windows');
+      r = await lookup(Uri.parse(s), Platform.isAndroid ? 'android' : windowsKey);
       if (r != null) break;
     }
     release = r;
@@ -116,9 +123,36 @@ class Updater extends ChangeNotifier {
   String? get apk => _package;
 
   /// "Restart": the new version takes over now.
-  Future<void> restart() async {
-    if (await _handOver()) exit(0);
+  Future<bool> restart() async {
+    final busy = _wait;
+    if (busy) return false;
+    _wait = true;
+    try {
+      // Another window of the program keeps the files in use.
+      try {
+        _alive?.unlockSync();
+        _alive?.lockSync(FileLock.exclusive);
+        _alive?.unlockSync();
+        _alive?.lockSync(FileLock.shared);
+      } catch (_) {
+        _alive?.lockSync(FileLock.shared);
+        return false;
+      }
+      final gate = File(_lockName('swap')).openSync(mode: FileMode.write);
+      try {
+        gate.lockSync(FileLock.exclusive);
+        if (await _handOver()) exit(0);
+      } finally {
+        gate.closeSync();
+      }
+      _set(UpdateStep.available);
+      return true;
+    } finally {
+      _wait = false;
+    }
   }
+
+  bool _wait = false;
 }
 
 final updater = Updater();
@@ -207,22 +241,45 @@ int? _number(String file) {
 
 int? _failed() => _number('$programDir/update/failed.json');
 
+/// A short history beside the program, to see what an update did.
+void _log(String t) {
+  try {
+    final f = File('$programDir/update.log');
+    if (f.existsSync() && f.lengthSync() > 40000) f.deleteSync();
+    f.writeAsStringSync('${DateTime.now().toIso8601String().substring(0, 19)} [$pid ${myBuild ?? '-'}] $t\n', mode: FileMode.append);
+  } catch (_) {}
+}
+
 RandomAccessFile? _alive;
 
-/// First thing in main(). True when this process must end: it either put an
-/// update in place or handed over to the new version.
+String _lockName(String what) => '${Directory.systemTemp.path}/ncommander_${programDir.toLowerCase().hashCode.toUnsigned(32)}.$what';
+
+/// First thing in main(). True when this process must end, because the new
+/// version is already on screen.
 Future<bool> updateOnStart(List<String> args) async {
   if (!Platform.isWindows) return false;
+  // How versions up to 195 hand over: only reached if one of them finds this
+  // package. The program is opened again whatever happens.
   if (args.length >= 3 && args[0] == '--apply') {
     winWaitExit(int.tryParse(args[2]) ?? 0, 20000);
-    final ok = await applyUpdate('$programDir/', args[1]);
+    final ok = await swapWithRetry('$programDir/', args[1], copy: true);
     await Process.start('${args[1]}/Ncommander.exe', ok ? [] : ['--skip-update'], mode: ProcessStartMode.detached, workingDirectory: args[1]);
     return true;
   }
-  // Every open window holds a shared lock; the files are replaced only when
-  // this is the only one.
   try {
-    final f = File('${Directory.systemTemp.path}/ncommander_${programDir.toLowerCase().hashCode.toUnsigned(32)}.lock').openSync(mode: FileMode.write);
+    // Someone else is putting an update in place right now: wait for it.
+    final gate = File(_lockName('swap')).openSync(mode: FileMode.write);
+    for (var i = 0; i < 60 && !args.contains('--updated'); i++) {
+      try {
+        gate.lockSync(FileLock.exclusive);
+        break;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
+    // Every open window holds a shared lock; files are replaced only when
+    // this is the only one.
+    final f = File(_lockName('lock')).openSync(mode: FileMode.write);
     var alone = true;
     try {
       f.lockSync(FileLock.exclusive);
@@ -233,93 +290,180 @@ Future<bool> updateOnStart(List<String> args) async {
     f.lockSync(FileLock.shared);
     _alive = f;
     final next = _number('$programDir/update/ready.json');
-    if (alone && !args.contains('--skip-update') && myBuild != null && next != null && next > myBuild!) {
+    if (alone && !args.contains('--updated') && myBuild != null && next != null && next > myBuild!) {
       if (await _handOver()) return true;
     }
-  } catch (_) {}
-  // What a finished update left behind (its process may still be closing).
-  Timer(const Duration(seconds: 6), () {
-    final next = _number('$programDir/update/ready.json');
-    if (next != null && myBuild != null && next > myBuild!) return;
-    for (final n in ['new', 'old', 'ready.json', 'package.zip', 'package.zip.part']) {
-      if (updater.step == UpdateStep.downloading || updater.step == UpdateStep.ready) return;
-      try {
-        final p = '$programDir/update/$n';
-        if (FileSystemEntity.isDirectorySync(p)) Directory(p).deleteSync(recursive: true);
-        if (File(p).existsSync()) File(p).deleteSync();
-      } catch (_) {}
-    }
-    try {
-      Directory('$programDir/update').deleteSync(); // only when empty
-    } catch (_) {}
-  });
+    gate.closeSync();
+  } catch (e) {
+    _log('start: $e');
+  }
+  Timer(const Duration(seconds: 6), _tidy);
   return false;
 }
 
-Future<bool> _handOver() async {
-  final exe = '$programDir/update/new/Ncommander.exe';
-  if (!File(exe).existsSync()) return false;
+/// The new version is on screen: the old one may go.
+void updateConfirmed(List<String> args) {
+  if (!Platform.isWindows || !args.contains('--updated')) return;
   try {
-    await Process.start(exe, ['--apply', programDir, '$pid'], mode: ProcessStartMode.detached, workingDirectory: '$programDir/update/new');
-    try {
-      _alive?.closeSync();
-    } catch (_) {}
-    return true;
-  } catch (_) {
-    return false;
-  }
+    File('$programDir/update/ok').writeAsStringSync('$pid');
+    _log('new version is on screen');
+  } catch (_) {}
 }
 
-/// Puts the files of [from] over [target], keeping the old ones until all are
-/// in place. On failure everything goes back and the build is remembered, so
-/// it isn't tried again at every start.
-Future<bool> applyUpdate(String from, String target) async {
+/// What a finished update left behind.
+void _tidy() {
+  if (updater.step == UpdateStep.downloading || updater.step == UpdateStep.ready) return;
+  final next = _number('$programDir/update/ready.json');
+  if (next != null && myBuild != null && next > myBuild!) return;
+  for (final n in ['new', 'old', 'ok', 'ready.json', 'package.zip', 'package.zip.part']) {
+    try {
+      final p = '$programDir/update/$n';
+      if (FileSystemEntity.isDirectorySync(p)) Directory(p).deleteSync(recursive: true);
+      if (File(p).existsSync()) File(p).deleteSync();
+    } catch (_) {}
+  }
+  try {
+    Directory('$programDir/update').deleteSync(); // only when empty
+  } catch (_) {}
+}
+
+/// Changes the files, opens the new version and waits for its sign of life.
+/// False: everything is as before and this process goes on.
+Future<bool> _handOver() async {
+  final up = '$programDir/update', from = '$up/new';
+  if (!File('$from/Ncommander.exe').existsSync()) return false;
+  final build = _number('$up/ready.json');
+  final ok = File('$up/ok');
+  _log('update to $build');
+  try {
+    if (ok.existsSync()) ok.deleteSync();
+  } catch (_) {}
+  if (!await swapWithRetry(from, programDir)) {
+    _log('files could not be replaced, old version kept');
+    return false;
+  }
+  int? child;
+  try {
+    child = (await Process.start('$programDir/Ncommander.exe', ['--updated'], mode: ProcessStartMode.detached, workingDirectory: programDir)).pid;
+    _log('started $child');
+    // As long as it runs it gets time (a virus scanner may hold it up).
+    for (var i = 0; i < 300; i++) {
+      if (ok.existsSync()) return true;
+      if (!winRunning(child)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (ok.existsSync()) return true;
+    _log('the new version did not open');
+  } catch (e) {
+    _log('the new version could not be started: $e');
+  }
+  if (child != null && winRunning(child)) {
+    Process.killPid(child);
+    winWaitExit(child, 5000);
+  }
+  final back = await swapBack(from, programDir);
+  _log(back ? 'old version put back' : 'old version could NOT be put back');
+  _remember(up, build);
+  return false;
+}
+
+/// This build failed here: not tried again by itself.
+void _remember(String up, int? build) {
+  try {
+    File('$up/failed.json').writeAsStringSync(jsonEncode({'build': build}));
+    final r = File('$up/ready.json');
+    if (r.existsSync()) r.deleteSync();
+  } catch (_) {}
+}
+
+List<String> _filesIn(String dir) {
+  final l = [
+    for (final e in Directory(dir).listSync(recursive: true))
+      if (e is File) np(e.path).substring(dir.length + 1),
+  ];
+  // The program itself last: until then the old one can still be opened.
+  return l..sort((a, b) => (a.endsWith('.exe') ? 1 : 0) - (b.endsWith('.exe') ? 1 : 0));
+}
+
+/// Puts the files of [from] in [target]; the previous ones wait in
+/// target/update/old. Either all are changed or none.
+Future<bool> swapWithRetry(String from, String target, {bool copy = false}) async {
   while (from.endsWith('/')) {
     from = from.substring(0, from.length - 1);
   }
-  final up = '$target/update';
+  final up = '$target/update', old = '$up/old';
   final build = _number('$up/ready.json');
-  final files = [
-    for (final e in Directory(from).listSync(recursive: true))
-      if (e is File) np(e.path).substring(from.length + 1),
-  ];
-  for (var attempt = 0; attempt < 12; attempt++) {
-    final old = Directory('$up/old');
-    final moved = <String>[], placed = <String>[];
+  for (var attempt = 0; attempt < 8; attempt++) {
+    final done = <(String, bool)>[]; // file, had an old one
+    String? now;
     try {
-      if (old.existsSync()) old.deleteSync(recursive: true);
-      for (final f in files) {
+      if (Directory(old).existsSync()) Directory(old).deleteSync(recursive: true);
+      for (final f in _filesIn(from)) {
+        now = f;
         final to = File('$target/$f');
-        if (to.existsSync()) {
-          File('${old.path}/$f').parent.createSync(recursive: true);
-          to.renameSync('${old.path}/$f');
-          moved.add(f);
+        final had = to.existsSync();
+        if (had) {
+          File('$old/$f').parent.createSync(recursive: true);
+          to.renameSync('$old/$f');
         }
+        done.add((f, had));
         to.parent.createSync(recursive: true);
-        placed.add(f);
-        File('$from/$f').copySync(to.path);
+        copy ? File('$from/$f').copySync(to.path) : File('$from/$f').renameSync(to.path);
       }
-      File('$up/ready.json').deleteSync();
-      if (File('$up/failed.json').existsSync()) File('$up/failed.json').deleteSync();
+      final r = File('$up/ready.json');
+      if (r.existsSync()) r.deleteSync();
+      final x = File('$up/failed.json');
+      if (x.existsSync()) x.deleteSync();
       return true;
-    } catch (_) {
-      for (final f in placed) {
-        try {
-          final x = File('$target/$f');
-          if (x.existsSync()) x.deleteSync();
-        } catch (_) {}
-      }
-      for (final f in moved) {
-        try {
-          File('${old.path}/$f').renameSync('$target/$f');
-        } catch (_) {}
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 700));
+    } catch (e) {
+      _log('attempt ${attempt + 1}, $now: $e');
+      // Never try again over a half-restored folder: its old files are the
+      // only copy.
+      if (!await _undo(done, from, target, copy)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
     }
   }
-  try {
-    File('$up/failed.json').writeAsStringSync(jsonEncode({'build': build}));
-    File('$up/ready.json').deleteSync();
-  } catch (_) {}
+  _remember(up, build);
   return false;
+}
+
+/// Undoes a finished swap (the new version didn't open).
+Future<bool> swapBack(String from, String target) {
+  final old = '$target/update/old';
+  final had = Directory(old).existsSync() ? _filesIn(old).toSet() : <String>{};
+  // Files only the new version has are harmless; those it replaced matter.
+  return _undo([for (final f in had) (f, true)], from, target, false);
+}
+
+Future<bool> _undo(List<(String, bool)> done, String from, String target, bool copy) async {
+  var all = true;
+  for (final (f, had) in done.reversed) {
+    final to = File('$target/$f'), back = File('$target/update/old/$f'), src = File('$from/$f');
+    var ok = false;
+    for (var i = 0; i < 20 && !ok; i++) {
+      try {
+        if (had && !back.existsSync()) {
+          ok = to.existsSync(); // already back
+          break;
+        }
+        if (to.existsSync()) {
+          if (copy || src.existsSync()) {
+            to.deleteSync();
+          } else {
+            src.parent.createSync(recursive: true);
+            to.renameSync(src.path);
+          }
+        }
+        if (had) back.renameSync(to.path);
+        ok = true;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    }
+    if (!ok) {
+      all = false;
+      _log('could not restore $f');
+    }
+  }
+  return all;
 }

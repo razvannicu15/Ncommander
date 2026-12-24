@@ -25,6 +25,7 @@ Future<void> main(List<String> args) async {
   await volumes.refresh();
   accessGranted = await Native.hasAccess();
   runApp(const NcommanderApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) => updateConfirmed(args));
 }
 
 /// Survives the app rebuild that a language change causes.

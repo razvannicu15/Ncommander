@@ -38,7 +38,16 @@ Future<void> installUpdate(BuildContext context) async {
     return;
   }
   await store.save(notify: false);
-  await u.restart();
+  if (context.mounted) toast(context, tr('Pornesc versiunea nouă…', 'Opening the new version…'), icon: Icons.system_update_alt_rounded);
+  final tried = await u.restart();
+  // Still here: nothing was changed.
+  if (!context.mounted) return;
+  toast(
+      context,
+      tried
+          ? tr('Versiunea nouă nu a pornit. Ai rămas pe cea de acum.', 'The new version did not open. You still have this one.')
+          : tr('Închide celelalte ferestre Ncommander', 'Close the other Ncommander windows'),
+      icon: Icons.info_outline);
 }
 
 /// At start: looks for a new version, fetches it quietly and says so once.

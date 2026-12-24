@@ -70,11 +70,16 @@ void main() {
     write('app/update/new/Ncommander.exe', 'nou');
     write('app/update/new/data/app.so', 'nou');
     write('app/update/new/data/x/y.txt', 'nou');
-    expect(await applyUpdate(p('app/update/new'), p('app')), isTrue);
+    expect(await swapWithRetry(p('app/update/new'), p('app')), isTrue);
     expect(File(p('app/Ncommander.exe')).readAsStringSync(), 'nou');
     expect(File(p('app/data/x/y.txt')).readAsStringSync(), 'nou');
     expect(File(p('app/Ncommander.json')).readAsStringSync(), 'setări');
     expect(File(p('app/update/ready.json')).existsSync(), isFalse);
+
+    // The new version doesn't open: the old files come back.
+    expect(await swapBack(p('app/update/new'), p('app')), isTrue);
+    expect(File(p('app/Ncommander.exe')).readAsStringSync(), 'vechi');
+    expect(File(p('app/data/app.so')).readAsStringSync(), 'vechi');
 
     // "b" is a folder where a file has to go: every try fails.
     write('app2/a', 'vechi');
@@ -84,9 +89,10 @@ void main() {
     write('app2/update/new/a', 'nou');
     write('app2/update/new/b', 'nou');
     write('app2/update/new/z', 'nou');
-    expect(await applyUpdate(p('app2/update/new'), p('app2')), isFalse);
+    expect(await swapWithRetry(p('app2/update/new'), p('app2')), isFalse);
     expect(File(p('app2/a')).readAsStringSync(), 'vechi');
     expect(File(p('app2/z')).readAsStringSync(), 'vechi');
+    expect(File(p('app2/update/new/a')).readAsStringSync(), 'nou', reason: 'the package is whole again');
     expect((jsonDecode(File(p('app2/update/failed.json')).readAsStringSync()) as Map)['build'], 301);
   });
 

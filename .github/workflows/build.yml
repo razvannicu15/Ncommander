@@ -310,6 +310,10 @@ jobs:
     name: Automatic update, for real
     needs: site
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [button, impatient, quickclose]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -317,7 +321,7 @@ jobs:
           name: previous-setup
           path: previous
       - shell: pwsh
-        run: ./tool/test_online.ps1 -Setup previous\Ncommander-setup.exe -Build $(100 + $env:GITHUB_RUN_NUMBER) -Out shots
+        run: ./tool/update_lab.ps1 -Setup previous\Ncommander-setup.exe -Mode ${{ matrix.mode }} -Build $(100 + $env:GITHUB_RUN_NUMBER) -Out shots
       - if: always()
         continue-on-error: true
         shell: bash

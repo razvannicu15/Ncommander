@@ -466,3 +466,15 @@ void winWaitExit(int id, int ms) {
   wait(h, ms);
   close(h);
 }
+
+/// Whether the process [id] is still running.
+bool winRunning(int id) {
+  final open = _k32.lookupFunction<IntPtr Function(Uint32, Int32, Uint32), int Function(int, int, int)>('OpenProcess');
+  final wait = _k32.lookupFunction<Uint32 Function(IntPtr, Uint32), int Function(int, int)>('WaitForSingleObject');
+  final close = _k32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
+  final h = open(0x00100000, 0, id);
+  if (h == 0) return false;
+  final r = wait(h, 0);
+  close(h);
+  return r == 0x102; // WAIT_TIMEOUT
+}
