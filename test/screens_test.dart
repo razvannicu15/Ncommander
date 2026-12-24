@@ -593,7 +593,7 @@ File? _anyFont() {
   for (final d in ['/usr/share/fonts', '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts']) {
     if (!Directory(d).existsSync()) continue;
     for (final f in Directory(d).listSync(recursive: true)) {
-      if (f is File && f.path.toLowerCase().endsWith('.ttf') && !f.path.contains('Icons')) return f;
+      if (f is File && f.path.toLowerCase().endsWith('.ttf') && RegExp('Roboto-|DejaVu|Lato|Liberation').hasMatch(f.path)) return f;
     }
   }
   return null;

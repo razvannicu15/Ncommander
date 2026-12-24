@@ -66,10 +66,16 @@ runs:
     - shell: bash
       run: |
         U=https://noraz.ro/ncommander
-        curl -fsS -A Ncommander "$U/version.json?t=$(date +%s)" -o live.json
+        # The server can answer with something else for a moment after an upload.
+        for i in 1 2 3 4 5 6 7 8; do
+          code=$(curl -sS -A Ncommander "$U/version.json?t=$(date +%s)" -o live.json -w '%{http_code}' || true)
+          cmp -s live.json out/site/version.json && break
+          echo "try $i: HTTP $code, $(head -c 80 live.json | tr -d '\n')"
+          sleep 15
+        done
         cmp live.json out/site/version.json
         for k in win installer android; do
-          curl -fsS -A Ncommander -o pkg "$U/$(jq -r .$k.file live.json)"
+          curl -fsS --retry 5 --retry-all-errors -A Ncommander -o pkg "$U/$(jq -r .$k.file live.json)"
           test "$(sha256sum pkg | cut -d' ' -f1)" = "$(jq -r .$k.sha256 live.json)"
           echo "OK    $k from noraz.ro"
         done

@@ -64,7 +64,9 @@ if (Test-Path $edge) {
 }
 
 # Word / PowerPoint samples (no Office on the runner: the built-in layout shows).
-python -m pip install --quiet python-docx python-pptx 2>$null
+python -m pip install --quiet python-docx python-pptx openpyxl lameenc 2>$null
+Copy-Item C:\Windows\Fonts\georgia.ttf (Join-Path $home0 'z_georgia.ttf')
+Copy-Item C:\Windows\Fonts\comic.ttf (Join-Path $home0 'z_comic.ttf')
 $py = @'
 import os, sys
 from docx import Document
@@ -103,6 +105,14 @@ box = s.shapes.add_shape(1, Inches(9), Inches(2), Inches(3), Inches(1.5))
 box.fill.solid(); box.fill.fore_color.rgb = RGBColor(0xD9, 0x82, 0x2B); box.text_frame.text = 'Obiectiv atins'
 s.shapes.add_picture(os.path.join(home, 'img3.png'), Inches(9), Inches(4), width=Inches(3))
 pr.save(os.path.join(home, 'prezentare.pptx'))
+from openpyxl import Workbook
+wb = Workbook(); ws = wb.active; ws.append(['Luna', 'Venit', 'Cheltuieli', 'Rest'])
+for m, a, b in [('Ianuarie', 5200, 4100), ('Februarie', 5200, 3875), ('Martie', 5450, 4630), ('Aprilie', 5450, 3990), ('Mai', 5600, 4210)]: ws.append([m, a, b, a - b])
+wb.save(os.path.join(home, 'z_buget.xlsx'))
+import array, math, lameenc
+pcm = array.array('h', (int(26000 * (0.15 + 0.85 * abs(math.sin(i / 60000))) * (0.5 + 0.5 * abs(math.sin(i / 7000))) * math.sin(i * 0.06)) for i in range(44100 * 12)))
+en = lameenc.Encoder(); en.set_bit_rate(128); en.set_in_sample_rate(44100); en.set_channels(1); en.set_quality(5)
+open(os.path.join(home, 'z_melodie.mp3'), 'wb').write(en.encode(pcm.tobytes()) + en.flush())
 '@
 $py | Out-File -Encoding utf8 (Join-Path $env:TEMP "mk.py")
 python (Join-Path $env:TEMP "mk.py") $home0

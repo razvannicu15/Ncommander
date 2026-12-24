@@ -243,6 +243,24 @@ void _text(ui.Canvas c, String s, Offset at, TextStyle style, {double width = do
   tp.dispose();
 }
 
+/// One colour all over (a stored preview of nothing).
+Future<bool> _blank(ui.Image i) async {
+  final d = await i.toByteData();
+  if (d == null) return false;
+  final b = d.buffer.asUint8List();
+  // The edge may carry a border, so only the inside counts.
+  final mx = i.width ~/ 12, my = i.height ~/ 12, at = (my * i.width + mx) * 4;
+  for (var y = my; y < i.height - my; y++) {
+    for (var x = mx; x < i.width - mx; x++) {
+      final o = (y * i.width + x) * 4;
+      if ((b[o] - b[at]).abs() + (b[o + 1] - b[at + 1]).abs() + (b[o + 2] - b[at + 2]).abs() > 24) return false;
+    }
+  }
+  return true;
+}
+
+final _face = Platform.isWindows ? 'Segoe UI' : 'Roboto';
+
 const _ink = Color(0xFF2A3340), _soft = Color(0xFF6B7686), _rule = Color(0xFFD5DBE3), _white = Color(0xFFFFFFFF);
 
 final _fonts = <String>{};
@@ -320,7 +338,7 @@ Future<ui.Image?> _drawOffice(OfficeContent o, int px) {
             ..save()
             ..clipRect(Rect.fromLTWH(x, y * h, w - s * 0.012, h));
           final tp = TextPainter(
-              text: TextSpan(text: t, style: TextStyle(fontSize: fs, color: _ink, fontWeight: y == 0 ? FontWeight.w700 : FontWeight.w400)), textDirection: TextDirection.ltr, maxLines: 1)
+              text: TextSpan(text: t, style: TextStyle(fontFamily: _face, fontSize: fs, color: _ink, fontWeight: y == 0 ? FontWeight.w700 : FontWeight.w400)), textDirection: TextDirection.ltr, maxLines: 1)
             ..layout();
           tp
             ..paint(c, Offset(num ? math.max(x, x + w - tp.width - s * 0.025) : x + s * 0.02, y * h + (h - tp.height) / 2))
@@ -340,8 +358,8 @@ Future<ui.Image?> _drawOffice(OfficeContent o, int px) {
       c
         ..drawRect(Rect.fromLTWH(0, 0, s, h.toDouble()), Paint()..color = _white)
         ..drawRect(Rect.fromLTWH(0, 0, s * 0.03, h.toDouble()), Paint()..color = const Color(0xFFD9622B));
-      _text(c, t.first, Offset(s * 0.09, h * 0.18), TextStyle(fontSize: s * 0.1, height: 1.15, fontWeight: FontWeight.w700, color: _ink), width: s * 0.84, lines: 2);
-      _text(c, t.skip(1).take(3).join('\n'), Offset(s * 0.09, h * 0.62), TextStyle(fontSize: s * 0.055, height: 1.3, color: _soft), width: s * 0.84, lines: 3);
+      _text(c, t.first, Offset(s * 0.09, h * 0.18), TextStyle(fontFamily: _face, fontSize: s * 0.1, height: 1.15, fontWeight: FontWeight.w700, color: _ink), width: s * 0.84, lines: 2);
+      _text(c, t.skip(1).take(3).join('\n'), Offset(s * 0.09, h * 0.62), TextStyle(fontFamily: _face, fontSize: s * 0.055, height: 1.3, color: _soft), width: s * 0.84, lines: 3);
     });
   }
   final p = o.paras.where((p) => p.text.trim().isNotEmpty).take(16).toList();
@@ -354,7 +372,7 @@ Future<ui.Image?> _drawOffice(OfficeContent o, int px) {
     final tp = TextPainter(
         text: TextSpan(children: [
           for (final x in p)
-            TextSpan(text: '${x.bullet ? '• ' : ''}${x.text}\n', style: TextStyle(fontSize: s * (x.heading > 0 ? 0.058 : 0.04), height: 1.45, fontWeight: x.heading > 0 ? FontWeight.w700 : FontWeight.w400, color: _ink)),
+            TextSpan(text: '${x.bullet ? '• ' : ''}${x.text}\n', style: TextStyle(fontFamily: _face, fontSize: s * (x.heading > 0 ? 0.058 : 0.04), height: 1.45, fontWeight: x.heading > 0 ? FontWeight.w700 : FontWeight.w400, color: _ink)),
         ]),
         textDirection: TextDirection.ltr)
       ..layout(maxWidth: w * 0.82);
@@ -463,7 +481,12 @@ class Thumbs {
     if (isPicture(e.name)) return (await loadPicture(e.path, px))?.image;
     if (const {Kind.doc, Kind.sheet, Kind.slides}.contains(e.kind) || const {'epub', 'kra', 'sketch'}.contains(ext)) {
       final b = await _embedded(e.path);
-      if (b != null) return (await decodeImage(b, px)).image;
+      if (b != null) {
+        final img = (await decodeImage(b, px)).image;
+        // Some programs store an empty page as the preview.
+        if (!officeExts.contains(ext) || !await _blank(img)) return img;
+        img.dispose();
+      }
       return officeExts.contains(ext) && e.size < 20 << 20 ? _drawOffice(await readOffice(e.path), px) : null;
     }
     if (const {'ttf', 'otf', 'ttc'}.contains(ext)) return _drawFont(e.path, px);
