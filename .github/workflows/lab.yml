@@ -1,0 +1,27 @@
+name: Update lab
+# An older installer against what is published now, used like a person does.
+on:
+  workflow_dispatch:
+    inputs:
+      run: {description: "Run whose previous-setup artifact to install", required: true}
+permissions:
+  contents: write
+  actions: read
+jobs:
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [button, impatient, quickclose]
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: gh run download ${{ inputs.run }} -R "$env:REPO" -n previous-setup -D previous
+        shell: pwsh
+      - run: ./tool/update_lab.ps1 -Setup previous\Ncommander-setup.exe -Mode ${{ matrix.mode }} -Out shots
+        shell: pwsh
+      - run: gh release upload screens shots/*.png -R "$REPO" --clobber
+        shell: bash
