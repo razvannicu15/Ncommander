@@ -222,7 +222,7 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
           appBar: PageBar(
             toolbarHeight: wide ? 52 : null,
             titleSpacing: wide ? 8 : null,
-            title: Text(tr('Redenumire multiplă', 'Multi-rename'), style: TextStyle(fontSize: desktop ? 14.5 : (wide ? 18 : 20), fontWeight: FontWeight.w600)),
+            title: Text(bigText(context) ? tr('Redenumire', 'Rename') : tr('Redenumire multiplă', 'Multi-rename'), style: TextStyle(fontSize: desktop ? 14.5 : (wide ? 18 : 20), fontWeight: FontWeight.w600)),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 16),
@@ -233,8 +233,8 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
               ),
             ],
           ),
-          body: Column(children: [
-            Container(
+          body: Builder(builder: (context) {
+            final form = Container(
               color: cs.surfaceContainerLow,
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: wide
@@ -254,11 +254,19 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
                       const SizedBox(height: 8),
                       _counter(cs),
                     ]),
-            ),
-            Divider(height: 1, color: cs.outlineVariant),
-            Expanded(child: ColoredBox(color: cs.surface, child: _preview(cs, wide))),
-            _actions(cs),
-          ]),
+            );
+            final line = Divider(height: 1, color: cs.outlineVariant);
+            return Column(children: [
+              if (wide) ...[
+                form,
+                line,
+                Expanded(child: ColoredBox(color: cs.surface, child: _preview(cs, wide))),
+              ] else
+                // Phone: the names scroll together with the form.
+                Expanded(child: ListView(children: [form, line, _preview(cs, wide)])),
+              _actions(cs),
+            ]);
+          }),
         ),
       ),
     );
@@ -453,21 +461,9 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
   Widget _preview(ColorScheme cs, bool wide) {
     final items = widget.items;
     final head = TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant, letterSpacing: 0.2);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (wide)
-        Container(
-          color: cs.surfaceContainerLowest,
-          padding: const EdgeInsets.fromLTRB(46, 8, 16, 8),
-          child: Row(children: [
-            Expanded(child: Text(tr('Nume actual', 'Current name'), style: head)),
-            const SizedBox(width: 32),
-            Expanded(child: Text(tr('Nume nou', 'New name'), style: head)),
-            const SizedBox(width: 24),
-          ]),
-        ),
-      if (wide) Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
-      Expanded(
-        child: ListView.separated(
+    final list = ListView.separated(
+          shrinkWrap: !wide,
+          physics: wide ? null : const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 12),
           itemCount: items.length,
           separatorBuilder: (_, __) => Divider(height: 1, indent: 16, thickness: 0.5, color: cs.outlineVariant.withValues(alpha: 0.5)),
@@ -516,8 +512,21 @@ class _MultiRenamePageState extends State<MultiRenamePage> {
               ]),
             );
           },
+        );
+    return Column(mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (wide)
+        Container(
+          color: cs.surfaceContainerLowest,
+          padding: const EdgeInsets.fromLTRB(46, 8, 16, 8),
+          child: Row(children: [
+            Expanded(child: Text(tr('Nume actual', 'Current name'), style: head)),
+            const SizedBox(width: 32),
+            Expanded(child: Text(tr('Nume nou', 'New name'), style: head)),
+            const SizedBox(width: 24),
+          ]),
         ),
-      ),
+      if (wide) Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
+      if (!wide) list else Expanded(child: list),
     ]);
   }
 }

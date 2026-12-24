@@ -313,6 +313,7 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
                   fontFeatures: const [FontFeature.tabularFigures()],
                 )),
           );
+      const tight = ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)));
       void done(ConflictAction act) => Navigator.pop(ctx, ConflictAnswer(act, forAll: all));
       return AppDialog(
         scrollable: !desktop,
@@ -341,12 +342,30 @@ Future<ConflictAnswer> askConflict(BuildContext context, ConflictInfo info) asyn
         ]),
         actionsAlignment: MainAxisAlignment.spaceBetween,
         actionsOverflowButtonSpacing: 4,
-        actions: [
-          TextButton(onPressed: () => done(ConflictAction.cancel), child: Text(tr('Oprește', 'Stop'))),
-          TextButton(onPressed: () => done(ConflictAction.skip), child: Text(tr('Omite', 'Skip'))),
-          TextButton(onPressed: () => done(ConflictAction.rename), child: Text(tr('Redenumește', 'Rename'))),
-          FilledButton(onPressed: () => done(ConflictAction.overwrite), child: Text(tr('Înlocuiește', 'Replace'))),
-        ],
+        actions: bigText(ctx)
+            // Two by two: four in a row don't fit, and a column looks endless.
+            ? [
+                for (final pair in [
+                  [(ConflictAction.skip, tr('Omite', 'Skip')), (ConflictAction.rename, tr('Redenumește', 'Rename'))],
+                  [(ConflictAction.cancel, tr('Oprește', 'Stop')), (ConflictAction.overwrite, tr('Înlocuiește', 'Replace'))],
+                ])
+                  Row(children: [
+                    for (final (k, (act, label)) in pair.indexed) ...[
+                      if (k > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: act == ConflictAction.overwrite
+                            ? FilledButton(style: tight, onPressed: () => done(act), child: FitLine(label, align: Alignment.center))
+                            : TextButton(style: tight, onPressed: () => done(act), child: FitLine(label, align: Alignment.center)),
+                      ),
+                    ],
+                  ]),
+              ]
+            : [
+                TextButton(onPressed: () => done(ConflictAction.cancel), child: Text(tr('Oprește', 'Stop'))),
+                TextButton(onPressed: () => done(ConflictAction.skip), child: Text(tr('Omite', 'Skip'))),
+                TextButton(onPressed: () => done(ConflictAction.rename), child: Text(tr('Redenumește', 'Rename'))),
+                FilledButton(onPressed: () => done(ConflictAction.overwrite), child: Text(tr('Înlocuiește', 'Replace'))),
+              ],
       );
     }),
   );

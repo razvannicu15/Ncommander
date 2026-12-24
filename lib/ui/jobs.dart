@@ -174,12 +174,13 @@ class JobBar extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.only(right: 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(j.current.isEmpty ? '…' : j.current, maxLines: 1, overflow: TextOverflow.ellipsis, style: soft),
+          // The file's own name; its folders would push it out of view.
+          Text(j.current.isEmpty ? '…' : nameOf(j.current), maxLines: 1, overflow: TextOverflow.ellipsis, style: soft),
           const SizedBox(height: 7),
           _progress(j, fg),
           const SizedBox(height: 6),
           Row(children: [
-            if (j.totalBytes > 0) Flexible(child: FitLine('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}', style: soft)),
+            if (j.totalBytes > 0) Expanded(child: FitLine('${fmtSize(j.doneBytes)} / ${fmtSize(j.totalBytes)}', style: soft)),
             const SizedBox(width: 12),
             Expanded(child: FitLine(_pace(j), style: soft.copyWith(fontWeight: FontWeight.w600, color: fg), align: Alignment.centerRight)),
           ]),

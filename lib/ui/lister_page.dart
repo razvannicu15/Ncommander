@@ -78,7 +78,7 @@ class _ListerPageState extends State<ListerPage> {
 
   int get _unit => encUnit(_enc);
   int get _lines => _starts.length;
-  double get _extent => (_font * 1.45).ceilToDouble();
+  double get _extent => (MediaQuery.textScalerOf(context).scale(_font) * 1.45).ceilToDouble();
 
   @override
   void initState() {

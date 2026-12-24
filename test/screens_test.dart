@@ -672,7 +672,8 @@ void main() {
     store
       ..table = false
       ..grid = true;
-    await main(left: 'DCIM/Camera');
+    s = await main(left: 'DCIM/Camera');
+    s.panels[0].setView(grid: true);
     await look('80_grid');
     store.grid = false;
     s = await main(select: ['concert.mp4', 'poze_vacanta.zip', 'podcast_ep42.mp3']);

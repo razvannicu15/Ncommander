@@ -619,15 +619,17 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
     // Four across: the phone's text size, as far as the longest word allows.
     final tileW = (math.min(MediaQuery.sizeOf(context).width, 640) - 24) / 4;
     var tileFont = MediaQuery.textScalerOf(context).scale(12);
+    TextStyle tileStyle() =>
+        t.bodySmall!.copyWith(fontSize: tileFont, height: 1.15, letterSpacing: 0, color: cs.onSurface, fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.w700 : FontWeight.w500);
     double wordW(String w) {
-      final tp = TextPainter(text: TextSpan(text: w, style: _barStyle(context, tileFont)), textDirection: TextDirection.ltr)..layout();
+      final tp = TextPainter(text: TextSpan(text: w, style: tileStyle()), textDirection: TextDirection.ltr)..layout();
       final r = tp.width;
       tp.dispose();
       return r;
     }
 
     for (final w in tr('Sincronizare Vizualizare Proprietăți Arhivează panourile', 'Synchronize Properties Bookmark').split(' ')) {
-      while (tileFont > 10 && wordW(w) > tileW - 4) {
+      while (tileFont > 11 && wordW(w) > tileW - 2) {
         tileFont -= 0.5;
       }
     }
@@ -645,7 +647,7 @@ class CommanderPageState extends State<CommanderPage> with WidgetsBindingObserve
                 child: Icon(icon, color: cs.onSecondaryContainer),
               ),
               const SizedBox(height: 6),
-              Text(label, textAlign: TextAlign.center, maxLines: 2, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: tileFont, height: 1.15)),
+              Text(label, textAlign: TextAlign.center, maxLines: 2, textScaler: TextScaler.noScaling, style: tileStyle()),
             ]),
           ),
         );

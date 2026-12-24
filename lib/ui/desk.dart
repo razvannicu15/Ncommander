@@ -348,6 +348,8 @@ class AppDialog extends StatelessWidget {
       return AlertDialog(
         icon: icon,
         title: title,
+        // Large phone text: the title doesn't need to grow as much.
+        titleTextStyle: MediaQuery.textScalerOf(context).scale(10) > 11.6 ? Theme.of(context).textTheme.titleLarge : null,
         content: content,
         actions: actions.isEmpty ? null : actions,
         scrollable: scrollable,
