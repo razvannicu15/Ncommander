@@ -90,7 +90,7 @@ class _PagesViewState extends State<PagesView> {
   void _facts() {
     final d = _doc!;
     ViewerHost.maybeOf(context)?.addFacts({
-      if (d.sheets.isNotEmpty) tr('Foi', 'Sheets'): '${d.sheets.length}' else if (!_sheets) (_slides ? tr('Planșe', 'Slides') : tr('Pagini', 'Pages')): '${d.pages}',
+      if (d.sheets.isNotEmpty) tr('Foi', 'Sheets'): '${d.sheets.length}' else if (!_sheets) (_slides && !const {'vsd', 'vsdx', 'cdr', 'cdt'}.contains(_ext) ? tr('Slide-uri', 'Slides') : tr('Pagini', 'Pages')): '${d.pages}',
     });
   }
 
@@ -128,11 +128,17 @@ class _PagesViewState extends State<PagesView> {
     final before = _scale, now = widget.stage.zoom ?? _fit();
     if ((before - now).abs() < 1e-6) return;
     final at = _down.hasClients ? _down.offset + _view.height / 2 : 0.0;
+    final wide = _across.hasClients ? _across.position.maxScrollExtent + _view.width : 0.0;
+    final side = wide > 0 ? (_across.offset + _view.width / 2) / wide : 0.5;
     setState(() => _scale = now);
     // The middle of the window stays where it was.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_down.hasClients) return;
       _down.jumpTo((at * now / before - _view.height / 2).clamp(0.0, _down.position.maxScrollExtent));
+      if (_across.hasClients) {
+        final most = _across.position.maxScrollExtent;
+        _across.jumpTo((side * (most + _view.width) - _view.width / 2).clamp(0.0, most));
+      }
       _later();
     });
   }
@@ -343,7 +349,14 @@ class _PagesViewState extends State<PagesView> {
         }
       },
       child: Stack(children: [
-        Scrollbar(
+        GestureDetector(
+          supportedDevices: const {PointerDeviceKind.mouse},
+          onPanUpdate: (d) {
+            for (final (c, by) in [(_down, d.delta.dy), (_across, d.delta.dx)]) {
+              if (c.hasClients) c.jumpTo((c.offset - by).clamp(0.0, c.position.maxScrollExtent));
+            }
+          },
+          child: Scrollbar(
           controller: _across,
           child: SingleChildScrollView(
             controller: _across,
@@ -363,7 +376,7 @@ class _PagesViewState extends State<PagesView> {
               ),
             ),
           ),
-        ),
+        )),
         if (!_sheets && _to > 1)
           Positioned(
             right: 16,

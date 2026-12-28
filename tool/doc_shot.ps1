@@ -8,6 +8,10 @@ public static class S {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  static void Put(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(40); }
+  public static void Keys(params byte[] k) { foreach (var x in k) Put(x, false); for (int i = k.Length - 1; i >= 0; i--) Put(k[i], true); }
 }
 "@
 [S]::SetProcessDPIAware() | Out-Null
@@ -110,5 +114,5 @@ $sh.SendKeys("{PGDN}"); Start-Sleep -Seconds 1; $sh.SendKeys("{+}{+}{+}"); Start
 $sh.SendKeys("{RIGHT}"); Start-Sleep -Seconds 2; Shot "doc_7_pptx"
 $sh.SendKeys("{RIGHT}"); Start-Sleep -Seconds 2; Shot "doc_8_eps"
 $sh.SendKeys("{ESC}"); Start-Sleep -Seconds 1
-$sh.SendKeys("{HOME}{RIGHT}{RIGHT}{RIGHT}{RIGHT}^q"); Start-Sleep -Seconds 3; Shot "doc_9_preview"
+$sh.SendKeys("{HOME}{RIGHT}{RIGHT}{RIGHT}{RIGHT}"); Start-Sleep -Seconds 1; [S]::Keys(0x11, 0x51); Start-Sleep -Seconds 3; Shot "doc_9_preview"
 Stop-Process -Id $p.Id -Force

@@ -151,7 +151,7 @@ libcdr
 ======
 Reads CorelDRAW files. https://github.com/LibreOffice/libcdr
 Used under the Mozilla Public License 2.0. The source code, with the changes
-made for Viewix2, is in libcdr_source.zip next to this file. The license text
+made for this engine, is in libcdr-source.zip (address above). The license text
 is in that archive, in COPYING.MPL, and at https://mozilla.org/MPL/2.0/.
 
 
