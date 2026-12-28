@@ -16,6 +16,7 @@ import '../core/i18n.dart';
 import '../core/themes.dart';
 import '../models/entry.dart';
 import '../models/panel.dart';
+import '../services/engine.dart';
 import '../services/fs.dart';
 import '../services/native.dart';
 import '../services/picture.dart';
@@ -24,6 +25,7 @@ import '../services/remote_ops.dart';
 import '../services/store.dart';
 import 'desk.dart';
 import 'lister_page.dart';
+import 'pages_view.dart';
 import 'panel_view.dart' show fmtLongDate;
 import 'quick_view_page.dart';
 import 'viewers.dart';
@@ -56,6 +58,9 @@ class _ViewerPageState extends State<ViewerPage> {
   FocusScopeNode _scope = FocusScopeNode();
   bool _focusMode = false;
   bool _asText = false;
+
+  /// The document in the earlier view, whose text can be selected.
+  bool _plain = false;
 
   Entry get _e => widget.files[_i];
   String? get _path => isRemote(_e.path) ? _local[_e.path] : _e.path;
@@ -102,7 +107,7 @@ class _ViewerPageState extends State<ViewerPage> {
     final old = _scope;
     setState(() {
       _i = n;
-      _asText = false;
+      _asText = _plain = false;
       _scope = FocusScopeNode();
     });
     _stage.reset();
@@ -117,7 +122,8 @@ class _ViewerPageState extends State<ViewerPage> {
     });
   }
 
-  bool get _picture => !_asText && isPicture(_e.name);
+  bool get _pages => !_asText && !_plain && engineReads(_e.name);
+  bool get _picture => !_asText && !_pages && isPicture(_e.name);
 
   KeyEventResult _onKey(FocusNode _, KeyEvent ev) {
     if (ev is KeyUpEvent) return KeyEventResult.ignored;
@@ -139,13 +145,13 @@ class _ViewerPageState extends State<ViewerPage> {
       Navigator.of(context).maybePop();
     } else if (k == LogicalKeyboardKey.keyI) {
       _toggleInfo();
-    } else if (_picture && (k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd || k == LogicalKeyboardKey.equal)) {
+    } else if ((_picture || _pages) && (k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd || k == LogicalKeyboardKey.equal)) {
       _stage.zoomBy(1.25);
-    } else if (_picture && (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract)) {
+    } else if ((_picture || _pages) && (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract)) {
       _stage.zoomBy(0.8);
-    } else if (_picture && (k == LogicalKeyboardKey.digit1 || k == LogicalKeyboardKey.numpad1)) {
+    } else if ((_picture || _pages) && (k == LogicalKeyboardKey.digit1 || k == LogicalKeyboardKey.numpad1)) {
       _stage.setZoom(1);
-    } else if (_picture && (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0 || k == LogicalKeyboardKey.keyF)) {
+    } else if ((_picture || _pages) && (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0 || k == LogicalKeyboardKey.keyF)) {
       _stage.setZoom(null);
     } else if (_picture && k == LogicalKeyboardKey.keyR) {
       _stage.rotate(hw.isShiftPressed ? -1 : 1);
@@ -173,7 +179,7 @@ class _ViewerPageState extends State<ViewerPage> {
     final path = _path;
     final n = widget.files.length;
     final body = FocusScope(
-      key: ValueKey('${_e.path}$_asText'),
+      key: ValueKey('${_e.path}$_asText$_plain'),
       node: _scope,
       child: path == null
           ? _Fetching(entry: _e, onDone: (p) => setState(() => _local[_e.path] = p))
@@ -181,6 +187,8 @@ class _ViewerPageState extends State<ViewerPage> {
               entry: _e,
               path: path,
               asText: _asText,
+              plain: _plain,
+              onPlain: () => setState(() => _plain = true),
               cache: _cache,
               stage: _stage,
               onText: () => setState(() => _asText = true),
@@ -227,7 +235,7 @@ class _ViewerPageState extends State<ViewerPage> {
             Text('${_i + 1} / $n', style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()])),
           ]),
         ),
-        if (_picture) ...[
+        if (_picture || _pages) ...[
           ListenableBuilder(
             listenable: _stage,
             builder: (_, __) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -241,10 +249,19 @@ class _ViewerPageState extends State<ViewerPage> {
               IconButton(
                   tooltip: tr('Încadrează în fereastră (0)', 'Fit to window (0)'), isSelected: _stage.zoom == null, onPressed: () => _stage.setZoom(null), icon: const Icon(Icons.fit_screen_outlined)),
               IconButton(tooltip: tr('Mărime reală (1)', 'Actual size (1)'), isSelected: _stage.zoom == 1, onPressed: () => _stage.setZoom(1), icon: const Icon(Icons.crop_free_rounded)),
-              IconButton(tooltip: tr('Rotește (R)', 'Rotate (R)'), onPressed: () => _stage.rotate(1), icon: const Icon(Icons.rotate_90_degrees_cw_outlined)),
-              IconButton(
+              if (_picture) IconButton(tooltip: tr('Rotește (R)', 'Rotate (R)'), onPressed: () => _stage.rotate(1), icon: const Icon(Icons.rotate_90_degrees_cw_outlined)),
+              if (_picture) IconButton(
                   tooltip: tr('Fundal deschis / închis', 'Light / dark background'), isSelected: _stage.flip, onPressed: _stage.flipBackground, icon: const Icon(Icons.contrast_rounded)),
             ]),
+          ),
+          sep(),
+        ],
+        if (engineReads(_e.name) && !_asText && canQuickView(_e.name)) ...[
+          IconButton(
+            tooltip: _plain ? tr('Înapoi la pagini', 'Back to pages') : tr('Vizualizare cu text de copiat', 'View with text you can copy'),
+            isSelected: _plain,
+            onPressed: () => setState(() => _plain = !_plain),
+            icon: const Icon(Icons.text_fields_rounded),
           ),
           sep(),
         ],
@@ -302,18 +319,22 @@ class _FetchingState extends State<_Fetching> {
 /// The right view for a file, without any bars: used by the viewer window and
 /// by the preview in the other panel.
 class ViewerBody extends StatelessWidget {
-  const ViewerBody({super.key, required this.entry, required this.path, required this.cache, required this.stage, this.asText = false, this.onText, this.onEdit});
+  const ViewerBody({super.key, required this.entry, required this.path, required this.cache, required this.stage, this.asText = false, this.plain = false, this.onPlain, this.onText, this.onEdit});
   final Entry entry;
   final String path;
   final PictureCache cache;
   final StageController stage;
   final bool asText;
-  final VoidCallback? onText, onEdit;
+
+  /// Without the engine's pages; [onPlain] asks for that.
+  final bool plain;
+  final VoidCallback? onPlain, onText, onEdit;
 
   @override
   Widget build(BuildContext context) {
     final name = entry.name, ext = entry.ext;
     if (asText) return ext == 'svg' ? CodeViewPage(path: path) : ListerPage(path: path, title: name, onEdit: onEdit);
+    if (!plain && onPlain != null && engineReads(name)) return PagesView(path: path, stage: stage, onFail: onPlain!);
     if (ext == 'ai' && isPdfInside(path)) return PdfViewer.file(path);
     if (isPicture(name)) return PictureView(entry: entry, path: path, cache: cache, stage: stage, onText: onText);
     if (ext == 'zip' || ext == 'jar' || ext == 'apk') return _ZipList(path: path);
@@ -707,6 +728,7 @@ class _PreviewPaneState extends State<PreviewPane> {
   Entry? _e;
   Timer? _wait;
   final _local = <String, String>{};
+  String? _plain;
 
   @override
   void initState() {
@@ -769,7 +791,14 @@ class _PreviewPaneState extends State<PreviewPane> {
     } else if (e.isDir) {
       body = hint(Icons.folder_outlined, e.name);
     } else if (path != null) {
-      body = ViewerBody(key: ValueKey('${e.path}${e.modified}'), entry: e, path: path, cache: _cache, stage: _stage);
+      body = ViewerBody(
+          key: ValueKey('${e.path}${e.modified}'),
+          entry: e,
+          path: path,
+          cache: _cache,
+          stage: _stage,
+          plain: _plain == e.path,
+          onPlain: () => setState(() => _plain = e.path));
     } else if (e.path.startsWith('zip://') || e.size < 3 << 20) {
       body = _Fetching(key: ValueKey(e.path), entry: e, onDone: (p) => setState(() => _local[e.path] = p));
     } else {

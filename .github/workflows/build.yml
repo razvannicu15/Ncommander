@@ -177,6 +177,8 @@ jobs:
           mv build/windows/x64/runner/Release/ncommander.exe build/windows/x64/runner/Release/Ncommander.exe
           # The Visual C++ runtime beside the program: works on a clean PC too.
           cp /c/Windows/System32/{msvcp140,vcruntime140,vcruntime140_1}.dll build/windows/x64/runner/Release/
+          # The document engine (engine/README.md) and its licences.
+          cp engine/ncview.dll engine/ncview-licenses.txt build/windows/x64/runner/Release/
           cd build/windows/x64/runner/Release && 7z a -tzip "$GITHUB_WORKSPACE/Ncommander-windows.zip" . >/dev/null
           ls -la "$GITHUB_WORKSPACE/Ncommander-windows.zip"
 
@@ -198,7 +200,7 @@ jobs:
           ./tool/test_install.ps1 -Setup "$env:GITHUB_WORKSPACE\Ncommander-setup.exe" -Release "$env:TEMP\nc_release"
 
       - name: Windows tests (Recycle Bin)
-        run: flutter test test/win_test.dart
+        run: flutter test test/win_test.dart test/engine_test.dart
 
       # Asks Google and Microsoft whether the app's sign-in registrations are
       # valid. No account is used and no secret is printed.

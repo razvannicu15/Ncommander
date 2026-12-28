@@ -17,7 +17,7 @@ import 'viewers.dart';
 import 'desk.dart';
 
 /// Old binary / OpenDocument formats: Windows previews them through Office.
-const legacyOffice = {'doc', 'xls', 'ppt', 'rtf', 'odt', 'ods', 'odp', 'pps', 'ppsx'};
+const legacyOffice = {'doc', 'dot', 'xls', 'xlt', 'xlsb', 'ppt', 'pot', 'rtf', 'odt', 'ods', 'odp', 'pps', 'ppsx', 'ppsm', 'potx', 'potm', 'dotx', 'dotm', 'xltx', 'xltm'};
 
 /// Formats the quick view (F3) can show.
 bool canQuickView(String name) {

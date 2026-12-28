@@ -39,3 +39,32 @@ jobs:
           $exe = (Get-ChildItem C:\Ncommander -Recurse -Filter Ncommander.exe | Select-Object -First 1).FullName
           ./tool/site_shot.ps1 -Exe $exe -Out shots
           gh release upload screens (Get-ChildItem shots\*.png).FullName -R $env:REPO --clobber
+
+  # The document engine inside the real program.
+  documents:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: |
+          flutter create --platforms=windows,android --org ro.noraz --project-name ncommander .
+          rm -f test/widget_test_default.dart
+          if [ -f tool/patch_platforms.dart ]; then dart run tool/patch_platforms.dart; fi
+          flutter pub get
+          flutter test test/engine_test.dart
+          flutter build windows --release
+          mv build/windows/x64/runner/Release/ncommander.exe build/windows/x64/runner/Release/Ncommander.exe
+          cp engine/ncview.dll build/windows/x64/runner/Release/
+      - shell: pwsh
+        run: |
+          ./tool/doc_shot.ps1 -Exe build\windows\x64\runner\Release\Ncommander.exe -Out shots
+          gh release upload screens (Get-ChildItem shots\*.png).FullName -R $env:REPO --clobber

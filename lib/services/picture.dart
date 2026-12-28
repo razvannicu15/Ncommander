@@ -15,6 +15,7 @@ import '../core/file_types.dart';
 import '../core/format.dart';
 import '../core/text_encoding.dart';
 import '../models/entry.dart';
+import 'engine.dart';
 import 'fs.dart';
 import 'office.dart';
 import 'render.dart';
@@ -64,6 +65,28 @@ Future<Picture?> _fromWindows(Future<RawPicture?> f) async {
   final r = await f;
   if (r == null) return null;
   return Picture(await _fromRaw(r.bgra, r.w, r.h, ui.PixelFormat.bgra8888), r.w, r.h);
+}
+
+/// The full-size JPEG inside a RAW file: no codec needed, and at once.
+Future<Picture?> _camera(String path, int box) async {
+  try {
+    final c = await cameraJpeg(path);
+    if (c == null || math.max(c.w, c.h) < 1000) return null;
+    final p = await decodeImage(c.jpeg, box);
+    // A JPEG with its own EXIF was already turned by the decoder.
+    final own = c.jpeg.length > 12 && c.jpeg[3] == 0xE1 && c.jpeg[6] == 0x45 && c.jpeg[7] == 0x78;
+    final quarter = own ? 0 : const {6: 1, 3: 2, 8: 3}[c.turn] ?? 0;
+    if (quarter == 0) return p;
+    final side = quarter.isOdd, w = p.image.width, h = p.image.height;
+    final img = await _paint(side ? h : w, side ? w : h, (g) => g
+      ..translate(quarter == 3 ? 0 : (side ? h : w).toDouble(), quarter == 1 ? 0 : (side ? w : h).toDouble())
+      ..rotate(quarter * math.pi / 2)
+      ..drawImage(p.image, Offset.zero, Paint()));
+    p.image.dispose();
+    return Picture(img, side ? p.height : p.width, side ? p.width : p.height);
+  } catch (_) {
+    return null;
+  }
 }
 
 Future<Picture?> _rendered(Rendered? r, [Map<String, String> facts = const {}]) async =>
@@ -185,11 +208,17 @@ Future<Picture?> loadPicture(String path, int box) async {
     return b == null ? null : decodeImage(b, 0);
   }
 
+  Future<Picture?> engine() => engineReady ? _fromWindows(enginePicture(path, math.min(px, 3000)).catchError((Object _) => null)) : Future.value();
+  if (engineReady && cameraRaw.contains(ext)) {
+    final p = await _camera(path, box);
+    if (p != null) return p;
+  }
+
   switch (ext) {
     case 'svg':
       return _drawSvg(path, px);
     case 'psd' || 'psb':
-      return await _rendered(await _psd(path, px)) ?? await windows();
+      return await _rendered(await _psd(path, px).catchError((Object _) => null)) ?? await engine() ?? await windows();
     case 'stl':
       final r = await _stl(path, math.min(px, 1400));
       return r == null ? null : _rendered(r.image, {'triangles': '${r.triangles}'});
@@ -197,12 +226,18 @@ Future<Picture?> loadPicture(String path, int box) async {
       return await _drawDxf(path, math.max(px, 2000)) ?? await windows();
     case 'wmf' || 'emf':
       return Platform.isWindows ? await _fromWindows(winMetafile(path, math.min(px, 2400))) ?? await windows() : null;
-    case 'cdr' || '3mf':
+    case 'ai' when !isPdfInside(path):
+      return await engine() ?? await windows();
+    case 'cdr' || 'cdt' || '3mf':
+      if (engineReads(path)) {
+        final page = await _fromWindows(engineThumb(path, px).catchError((Object _) => null));
+        if (page != null) return page;
+      }
       final a = await windows(), b = await inside().catchError((Object _) => null);
       // Whichever is sharper: CorelDRAW's handler or the picture in the file.
       return a == null || (b != null && b.width > a.width) ? b ?? a : a;
     case 'eps':
-      final w = await windows();
+      final w = await engine() ?? await windows();
       if (w != null || !Platform.isWindows) return w;
       final t = epsTiff(path);
       if (t == null) return null;
@@ -473,6 +508,14 @@ class Thumbs {
       return (await decodeImage(await _zipBytes(s.$1, s.$2), px)).image;
     }
     if (isTextKind(e.kind)) return (await _drawText(e.path, px))?.image;
+    if (engineReads(e.path) && e.size < 200 << 20) {
+      final p = await _fromWindows(engineThumb(e.path, px).catchError((Object _) => null));
+      if (p != null) return p.image;
+    }
+    if (engineReady && (cameraRaw.contains(ext) || ext == 'eps' || (ext == 'ai' && !isPdfInside(e.path)))) {
+      final p = await loadPicture(e.path, px);
+      if (p != null) return p.image;
+    }
     if (Platform.isWindows && ext != 'svg' && ext != 'stl' && ext != 'dxf') {
       final w = await _fromWindows(winPicture(e.path, px));
       if (w != null) return w.image;
